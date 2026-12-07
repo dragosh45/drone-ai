@@ -82,26 +82,66 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaisesRegex(ConfigError, "Duplicate JSON key"):
                 load_config(file)
 
-    def test_unresolved_values_are_explicit(self):
-        self.assertIsNone(self.config["interfaces"]["motor_pad"]["thickness_mm"])
-        self.assertIsNone(self.config["mesh"]["hole_refinement_factor"])
+    def test_gate1_conventions_resolved_and_consistent(self):
+        root = self.config["interfaces"]["root_pad"]
+        motor = self.config["interfaces"]["motor_pad"]
+        self.assertEqual(root["length_mm"], 30.0)
+        self.assertEqual(root["width_mm"], 25.0)
+        self.assertEqual(root["height_mm"], 32.0)
+        self.assertEqual(len(root["bolt_layout"]["centres_xy_mm"]), 4)
+        self.assertEqual(root["bolt_layout"]["hole_diameter_mm"], 3.2)
+        self.assertEqual(motor["length_mm"], 25.0)
+        self.assertEqual(motor["width_mm"], 25.0)
+        self.assertEqual(motor["thickness_mm"], 32.0)
+        # Motor pad density for 70 g tip assembly over 25*25*32 = 20,000 mm^3
+        motor_vol_mm3 = motor["length_mm"] * motor["width_mm"] * motor["thickness_mm"]
+        self.assertAlmostEqual(motor_vol_mm3, 20000.0)
+        self.assertAlmostEqual(
+            self.config["interfaces"]["tip_mass_g"] * 1e-6 / motor_vol_mm3,
+            3.5e-9,
+        )
+        # End-to-end length = 30 + 200 + 12.5 = 242.5 mm (< 250 mm MK3 X bed)
+        total_len = root["length_mm"] + self.config["interfaces"]["reach_mm"] + motor["length_mm"] / 2.0
+        self.assertAlmostEqual(total_len, 242.5)
+        self.assertEqual(self.config["geometry"]["hole_span_reference"], "hollow_free_span")
+        self.assertEqual(self.config["mesh"]["hole_refinement_factor"], 0.5)
+        self.assertEqual(self.config["outputs"]["no_hole_stress_convention"], "nan")
+        self.assertEqual(self.config["modal"]["separation_normalisation"], "nearest_band_edge")
+        self.assertFalse(self.config["frozen"])
+
+    def test_rejects_invalid_gate1_pad_bolt_and_mesh_rules(self):
+        invalid_cases = [
+            ("root pad narrower than arm", lambda c: c["interfaces"]["root_pad"].__setitem__("width_mm", 18.0)),
+            ("root pad shorter than h_max", lambda c: c["interfaces"]["root_pad"].__setitem__("height_mm", 28.0)),
+            ("motor pad shorter than h_max", lambda c: c["interfaces"]["motor_pad"].__setitem__("thickness_mm", 25.0)),
+            ("bolt outside root pad x", lambda c: c["interfaces"]["root_pad"]["bolt_layout"]["centres_xy_mm"].__setitem__(0, [-1.0, -6.5])),
+            ("bolt outside root pad y", lambda c: c["interfaces"]["root_pad"]["bolt_layout"]["centres_xy_mm"].__setitem__(0, [-22.5, 12.0])),
+            ("overlapping bolts", lambda c: c["interfaces"]["root_pad"]["bolt_layout"]["centres_xy_mm"].__setitem__(1, [-22.0, -6.5])),
+            ("hole refinement > 1", lambda c: c["mesh"].__setitem__("hole_refinement_factor", 1.5)),
+            ("zero stress for r=0", lambda c: c["outputs"].__setitem__("no_hole_stress_convention", "zero")),
+            ("unknown modal norm", lambda c: c["modal"].__setitem__("separation_normalisation", "band_center")),
+        ]
+        for label, mutate in invalid_cases:
+            with self.subTest(case=label):
+                changed = deepcopy(self.config)
+                mutate(changed)
+                with self.assertRaises(ConfigError):
+                    validate_config(changed)
 
     def test_allows_line_and_block_comments(self):
         with tempfile.TemporaryDirectory() as directory:
             file = Path(directory) / "commented.json"
+            body = json.dumps(self.config, indent=2)
             file.write_text(
-                '// Top comment\n'
-                '/* Block comment */\n'
-                '{\n'
-                '  // Inside object\n'
-                '  "schema_version": 1,\n'
-                '  /* another block */\n'
-                '  "study_id": "test"\n'
-                '}\n',
+                "// Top line comment\n"
+                "/* Multi-line\n"
+                "   block comment */\n"
+                + body.replace('"schema_version": 1,', '/* inline */ "schema_version": 1, // eol')
+                + "\n",
                 encoding="utf-8",
             )
-            data = load_config(STUDY)  # STUDY itself contains line comments and diagram
-            self.assertIn("geometry", data)
+            loaded = load_config(file)
+            self.assertEqual(config_hash(loaded), config_hash(self.config))
 
 
 if __name__ == "__main__":

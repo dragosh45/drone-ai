@@ -114,22 +114,38 @@
     // Sistemul de coordonate: X = de-a lungul brațului, Y = lateral, Z = vertical (axul motorului)
     "axes": {"x": "along arm", "y": "lateral", "z": "motor axis"},
 
-    // Originea sistemului de coordonate la fața de prindere pe cadru
-    "origin": "root-pad free face; motor axis at x=reach_mm",
+    // Originea sistemului de coordonate la fața liberă a pad-ului de rădăcină;
+    // secțiunea este centrată pe y=0 și z=0; axul motorului este la x=reach_mm (200 mm)
+    "origin": "root-pad free face at x=0, centred on y=0 and z=0; motor axis at x=reach_mm",
 
-    // Pad-ul de la rădăcină (unde brațul se fixează cu șuruburi de corpul central)
+    // Pad-ul de la rădăcină (x in [-30, 0], y in [-12.5, +12.5], z in [-16, +16]):
+    // bloc fix 30 x 25 x 32 mm (> h_max=30 mm cu 1 mm pe fiecare față, evitând fețe coplanare
+    // în OCCT/Gmsh) cu 4 găuri verticale M3 (d=3.2 mm) pentru fixarea pe plăcile centrale
     "root_pad": {
       "length_mm": 30.0,
-      "width_mm": null,
-      "height_mm": null,
-      "bolt_layout": null
+      "width_mm": 25.0,
+      "height_mm": 32.0,
+      "bolt_layout": {
+        "pattern": "4x_M3_through_z",
+        "hole_diameter_mm": 3.2,
+        "centres_xy_mm": [
+          [-22.5, -6.5],
+          [-22.5, 6.5],
+          [-7.5, -6.5],
+          [-7.5, 6.5]
+        ]
+      }
     },
 
-    // Pad-ul de la vârf (unde se montează motorul)
+    // Pad-ul de la vârf (x in [187.5, 212.5], y in [-12.5, +12.5], z in [-16, +16]):
+    // bloc fix 25 x 25 x 32 mm (V = 20,000 mm^3) centrat pe axul motorului (x=200, y=0, z=0).
+    // În FEA primește densitate echivalentă rho = 70 g / 20,000 mm^3 = 3.5e-9 t/mm^3
+    // astfel încât masa totală a pad-ului = 70 g exact (ansamblul motor+elice+șuruburi).
+    // Lungimea totală end-to-end a brațului = 30 + 200 + 12.5 = 242.5 mm (< 250 mm pat Prusa MK3).
     "motor_pad": {
       "length_mm": 25.0,
       "width_mm": 25.0,
-      "thickness_mm": null,
+      "thickness_mm": 32.0,
       "mass_model": "density adjusted to tip_mass_g; do not add a second tip mass"
     }
   },
@@ -194,8 +210,10 @@
     // diametru_gaura = r * (h_mm - 2 * t_mm)
     "hole_ratio_definition": "diameter / (h_mm - 2*t_mm)",
 
-    // Poziția centrelor găurilor de-a lungul brațului (între 15% și 85% din lungimea L)
+    // Poziția centrelor găurilor de-a lungul deschiderii libere casetate x in [0, 187.5 mm]
+    // (15%..85% din L_span = reach_mm - motor_pad.length_mm/2 = 187.5 mm -> x in [28.125, 159.375] mm)
     "hole_centre_span_fraction": [0.15, 0.85],
+    "hole_span_reference": "hollow_free_span",
 
     // Când r = 0, profilul este o casetă continuă fără decupaje laterale
     "no_holes_when_r_zero": true,
@@ -255,10 +273,11 @@
   // Condițiile de fixare (reazeme):
   "supports": {
     "default": "A",
-    // Fixare A: Încadrare completă a fețelor pad-ului de la rădăcină (selectate prin bounding box)
-    "A": "root-pad faces contacting frame fixed; identify geometrically",
-    // Fixare B (Sensibilitate): Fixare doar pe găurile șuruburilor de montaj
-    "B": "bolt-hole surfaces fixed; bolt geometry not yet specified"
+    // Fixare A: Fețele superioară și inferioară ale pad-ului de rădăcină în contact cu plăcile cadrului
+    // (x in [-30, 0], y in [-12.5, +12.5], z = +/-16 mm), selectate exclusiv prin bounding box
+    "A": "root-pad top and bottom frame-contact faces (x in [-30, 0], z = +/-16 mm) fixed; selected by bounding box",
+    // Fixare B (Sensibilitate): Fixare doar pe cele 4 suprafețe cilindrice ale găurilor M3 (d = 3.2 mm)
+    "B": "four M3 bolt-hole cylindrical surfaces (d = 3.2 mm at x in {-22.5, -7.5}, y in {-6.5, +6.5}) fixed; selected by bounding box"
   },
 
   // Constrângerile admisibile impuse optimizării:
@@ -293,7 +312,9 @@
     // Marja de separare obligatorie față de banda de vibrații (minim 20% distanță pentru a evita rezonanța)
     "separation_fraction": 0.2,
 
-    "separation_normalisation": null,
+    // Normalizarea marjei față de cea mai apropiată margine a benzii:
+    // sub bandă f <= f_low * (1 - 0.2) = 60 Hz; peste bandă f >= f_high * (1 + 0.2) = 120 Hz
+    "separation_normalisation": "nearest_band_edge",
     "check": "f1 against hover 1P with 20% separation; report f2-f3 against blade pass; below-band allowed"
   },
 
@@ -306,7 +327,8 @@
     // Dimensiunea elementului raportată la grosimea peretelui (minim 2 straturi de elemente pe grosime)
     "wall_size_over_thickness": 0.5,
 
-    "hole_refinement_factor": null,
+    // Rafinarea locală în jurul găurilor: h_hole = hole_refinement_factor * h_wall = 0.5 * (0.5 * t)
+    "hole_refinement_factor": 0.5,
 
     // Numărul de plase rulate în studiul de convergență (3 mărimi: grosieră, medie, fină)
     "convergence_mesh_count": 3,
@@ -337,10 +359,12 @@
     // Tipul primului mod de vibrație (încovoiere verticală, încovoiere orizontală sau torsiune)
     "mode1_type": "dominant vertical, lateral or torsional motion",
 
-    // Masa calculată exact din geometria CAD și densitate (în grame)
-    "mass_g": "closed-form mass checked against CAD; pad accounting to resolve in Gate 1",
+    // Masa structurală PETG calculată analitic (root_pad + secțiunea casetată cu găuri),
+    // excluzând blocul surogat motor_pad de 70 g (verificată vs volum CAD < 0.5%)
+    "mass_g": "closed-form PETG structural arm mass (root_pad + perforated hollow span), excluding 70 g motor_pad assembly surrogate; verified against CAD volume within 0.5%",
 
-    "no_hole_stress_convention": null,
+    // Convenție pentru cazurile fără găuri (r = 0): null în JSON / NaN în CSV (niciodată 0.0 MPa)
+    "no_hole_stress_convention": "nan",
 
     // Câmpuri de proveniență (trasabilitate completă a fiecărui rând simulat)
     "provenance": ["t_solve_s", "n_elements", "status", "failure_reason", "os", "ccx_version", "config_hash"]

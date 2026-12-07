@@ -101,6 +101,45 @@ def validate_config(data: dict[str, Any]) -> None:
     ):
         if _at(data, path) is not None:
             _positive(data, path)
+    root_pad = _at(data, "interfaces.root_pad")
+    motor_pad = _at(data, "interfaces.motor_pad")
+    outer_width = data["interfaces"]["outer_width_mm"]
+    reach_mm = data["interfaces"]["reach_mm"]
+    if motor_pad["length_mm"] / 2.0 >= reach_mm:
+        raise ConfigError("motor_pad half-length must be strictly less than reach_mm")
+    if motor_pad["width_mm"] < outer_width:
+        raise ConfigError("motor_pad.width_mm must be >= interfaces.outer_width_mm")
+    if root_pad["width_mm"] is not None and root_pad["width_mm"] < outer_width:
+        raise ConfigError("root_pad.width_mm must be >= interfaces.outer_width_mm")
+    bolt_layout = _at(data, "interfaces.root_pad.bolt_layout")
+    if bolt_layout is not None:
+        if not isinstance(bolt_layout, dict):
+            raise ConfigError("interfaces.root_pad.bolt_layout must be an object or null")
+        if not isinstance(bolt_layout.get("pattern"), str) or not bolt_layout["pattern"].strip():
+            raise ConfigError("root_pad.bolt_layout.pattern must be a nonempty string")
+        bolt_d = _positive(data, "interfaces.root_pad.bolt_layout.hole_diameter_mm")
+        bolt_r = bolt_d / 2.0
+        centres = bolt_layout.get("centres_xy_mm")
+        if not isinstance(centres, list) or not centres:
+            raise ConfigError("root_pad.bolt_layout.centres_xy_mm must be a nonempty list")
+        if root_pad["width_mm"] is None:
+            raise ConfigError("root_pad.width_mm is required when bolt_layout is set")
+        parsed_centres: list[tuple[float, float]] = []
+        root_len = root_pad["length_mm"]
+        root_half_w = root_pad["width_mm"] / 2.0
+        for idx, pair in enumerate(centres):
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise ConfigError(f"bolt centre {idx} must be a [x, y] pair")
+            bx = _number(pair[0], f"bolt centre {idx} x")
+            by = _number(pair[1], f"bolt centre {idx} y")
+            if not (-root_len + bolt_r < bx < -bolt_r):
+                raise ConfigError(f"bolt centre {idx} x={bx:g} does not fit inside root pad")
+            if not (-root_half_w + bolt_r < by < root_half_w - bolt_r):
+                raise ConfigError(f"bolt centre {idx} y={by:g} does not fit inside root pad")
+            for prev_x, prev_y in parsed_centres:
+                if math.hypot(bx - prev_x, by - prev_y) <= bolt_d:
+                    raise ConfigError("root_pad bolt holes must not overlap")
+            parsed_centres.append((bx, by))
     nu = _number(_at(data, "material.poisson_ratio"), "material.poisson_ratio")
     if not -1 < nu < 0.5:
         raise ConfigError("material.poisson_ratio must be between -1 and 0.5")
@@ -143,12 +182,19 @@ def validate_config(data: dict[str, Any]) -> None:
         raise ConfigError("Thickness bounds leave no internal box width")
     if bounds["h_mm"][0] - 2 * bounds["t_mm"][1] < rules["minimum_internal_height_mm"]:
         raise ConfigError("Height/thickness bounds violate minimum_internal_height_mm")
+    if root_pad["height_mm"] is not None and root_pad["height_mm"] < bounds["h_mm"][1]:
+        raise ConfigError("root_pad.height_mm must be >= max h_mm")
+    if motor_pad["thickness_mm"] is not None and motor_pad["thickness_mm"] < bounds["h_mm"][1]:
+        raise ConfigError("motor_pad.thickness_mm must be >= max h_mm")
     if not 0 <= bounds["r"][0] < bounds["r"][1] < 1:
         raise ConfigError("Hole-ratio bounds must satisfy 0 <= low < high < 1")
     _integer(_at(data, "geometry.holes_per_side"), "holes_per_side", minimum=1)
     start, end = _range(_at(data, "geometry.hole_centre_span_fraction"), "hole centres")
     if not 0 <= start < end <= 1:
         raise ConfigError("Hole-centre span must be inside [0, 1]")
+    hole_span_ref = data["geometry"].get("hole_span_reference")
+    if hole_span_ref is not None and hole_span_ref != "hollow_free_span":
+        raise ConfigError("geometry.hole_span_reference must be 'hollow_free_span'")
     if _at(data, "geometry.no_holes_when_r_zero") is not True:
         raise ConfigError("r=0 must represent no holes")
 
@@ -167,9 +213,18 @@ def validate_config(data: dict[str, Any]) -> None:
         raise ConfigError("modal_constraint_enabled must be boolean")
     if not 0 < _positive(data, "modal.separation_fraction") < 1:
         raise ConfigError("modal.separation_fraction must be between 0 and 1")
+    sep_norm = _at(data, "modal.separation_normalisation")
+    if sep_norm is not None and sep_norm != "nearest_band_edge":
+        raise ConfigError("modal.separation_normalisation must be 'nearest_band_edge' or null")
     if _at(data, "mesh.element") != "C3D10":
         raise ConfigError("The planned mesh element is C3D10")
     _positive(data, "mesh.wall_size_over_thickness")
+    hole_refinement = _at(data, "mesh.hole_refinement_factor")
+    if hole_refinement is not None and not 0 < hole_refinement <= 1.0:
+        raise ConfigError("mesh.hole_refinement_factor must be in (0, 1]")
+    no_hole_conv = _at(data, "outputs.no_hole_stress_convention")
+    if no_hole_conv is not None and no_hole_conv != "nan":
+        raise ConfigError("outputs.no_hole_stress_convention must be 'nan' or null")
     _integer(_at(data, "mesh.convergence_mesh_count"), "convergence_mesh_count", minimum=3)
     for name in ("u_tip_mm", "f1_Hz", "sigma_hole_MPa"):
         if not 0 < _positive(data, f"mesh.relative_change_limits.{name}") < 1:
