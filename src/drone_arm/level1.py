@@ -1,0 +1,432 @@
+"""Complete reproduction of Professor Vladu's Chapter 10 Level I pipeline (Gate 0.5).
+
+This module implements sections 10.5 to 10.8 (plus the section 10.18 timing summary)
+of `Proiect_tutorial_cap10_v2_Vladu.pdf`:
+1. Design of Experiments (DoE): 300 Latin Hypercube Sampling (LHS) configurations
+   in the domain `b in [15, 30] mm`, `h in [20, 40] mm`, `t in [1.5, 3.5] mm`.
+2. 1D Finite-Element evaluation of all 300 configurations (`analiza_grinda`).
+3. Surrogate training & 5-fold cross-validation on the 85% development set:
+   - Mean Baseline (`DummyRegressor`)
+   - Linear Regression (`LinearRegression`)
+   - Random Forest (`RandomForestRegressor` with `GridSearchCV`)
+4. Single holdout evaluation on the 15% test set (`MAE`, `RMSE`, `R^2`).
+5. Surrogate-assisted optimization:
+   - 10,000 random candidate geometries (`seed=123`)
+   - Exact closed-form mass calculation (never learned by ML)
+   - Fast ML prediction of tip deflection `disp_ml_mm`
+   - Pre-selection of candidates with `disp_ml_mm <= 0.045 mm` (conservative margin
+     below the `0.05 mm` limit)
+   - Direct 1D FE verification of the 10 lightest candidates.
+6. Timing and comparison tables demonstrating why 1D FE does not need ML for speed,
+   which motivates moving to 3D CalculiX FEA in Level II (Gate 1+).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import time
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from scipy.stats import qmc
+from sklearn.dummy import DummyRegressor
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import GridSearchCV, KFold, cross_val_score, train_test_split
+
+from .beam_fe import (
+    DEFAULT_L_MM,
+    DEFAULT_RHO_KG_M3,
+    analiza_grinda,
+    convergenta_grinda,
+)
+
+
+# Design domain bounds from Chapter 10, section 10.2: [b_mm, h_mm, t_mm]
+BOUNDS_MIN: list[float] = [15.0, 20.0, 1.5]
+BOUNDS_MAX: list[float] = [30.0, 40.0, 3.5]
+
+# Deflection limits from Chapter 10, sections 10.2 and 10.8
+U_ADMIS_MM: float = 0.05       # Didactic maximum allowable tip deflection [mm]
+U_PRESELECT_MM: float = 0.045  # Conservative ML pre-selection threshold [mm]
+
+
+def generate_level1_dataset(
+    n_samples: int = 300,
+    seed: int = 42,
+    n_elem: int = 8,
+) -> tuple[pd.DataFrame, float]:
+    """Generate the 300-configuration LHS dataset using the 1D beam FE solver.
+
+    Reproduces Chapter 10, section 10.5.
+
+    Parameters
+    ----------
+    n_samples : int, default=300
+        Number of Latin Hypercube samples.
+    seed : int, default=42
+        Random seed for reproducible LHS sampling.
+    n_elem : int, default=8
+        Number of 1D beam elements per FE solve.
+
+    Returns
+    -------
+    tuple[pd.DataFrame, float]
+        `(df, elapsed_fe_s)` where `df` holds each geometry and its selected FE
+        responses. `elapsed_fe_s` times the evaluation/recording loop; it excludes
+        LHS generation and DataFrame construction.
+    """
+    # Create a 3D Latin Hypercube sampler and scale unit hypercube points to physical bounds
+    sampler = qmc.LatinHypercube(d=3, seed=seed)
+    unit_points = sampler.random(n=n_samples)
+    configurations = qmc.scale(unit_points, BOUNDS_MIN, BOUNDS_MAX)
+
+    # Accumulate one dataset row per geometry; convert to a DataFrame after the loop.
+    records: list[dict[str, float | str]] = []
+    t0 = time.perf_counter()
+
+    for idx, (b_val, h_val, t_val) in enumerate(configurations, start=1):
+        # Defined in beam_fe.py: solve this geometry with n_elem beam elements.
+        fe_res = analiza_grinda(float(b_val), float(h_val), float(t_val), n_elem=n_elem)
+        # Store DOE inputs and needed responses; A and I are intermediate section properties.
+        records.append(
+            {
+                "case_id": f"arm_{idx:04d}",
+                "b_mm": float(b_val),
+                "h_mm": float(h_val),
+                "t_mm": float(t_val),
+                "mass_kg": fe_res["mass_kg"],
+                "mass_g": fe_res["mass_g"],
+                "disp_mm": fe_res["disp_mm"],
+                "stress_MPa": fe_res["stress_MPa"],
+            }
+        )
+
+    # Time the FE loop and row collection, not LHS sampling or DataFrame creation.
+    elapsed_fe_s = time.perf_counter() - t0
+    df = pd.DataFrame(records)
+    # Return both the dataset and its measured FE-generation time.
+    return df, elapsed_fe_s
+
+
+def train_and_evaluate_level1_models(
+    df: pd.DataFrame,
+    seed: int = 42,
+) -> tuple[Any, dict[str, Any], float]:
+    """Train Baseline, Linear Regression, and Random Forest surrogates with 5-fold CV.
+
+    Reproduces Chapter 10, sections 10.6 and 10.7.
+    Strictly separates the 85% development set from the 15% holdout test set before
+    any model fitting or hyperparameter tuning (zero data leakage).
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Dataset generated by `generate_level1_dataset`.
+    seed : int, default=42
+        Random seed for train/test split, KFold CV, and Random Forest.
+
+    Returns
+    -------
+    tuple[Any, dict[str, Any], float]
+        `(best_model, metrics_summary, train_time_s)`.
+    """
+    # Input features: only geometric dimensions (never mass or stress)
+    X = df[["b_mm", "h_mm", "t_mm"]]
+    # Target response: tip deflection in mm
+    y = df["disp_mm"]
+
+    # Hold out 15% of configurations for final independent evaluation
+    X_dev, X_test, y_dev, y_test = train_test_split(
+        X, y, test_size=0.15, random_state=seed
+    )
+
+    # 5-fold cross-validation on the 85% development split
+    cv = KFold(n_splits=5, shuffle=True, random_state=seed)
+
+    base_models = {
+        "Baseline": DummyRegressor(strategy="mean"),
+        "Regresie liniara": LinearRegression(),
+    }
+
+    cv_results: dict[str, dict[str, Any]] = {}
+    t0 = time.perf_counter()
+
+    # Evaluate Baseline and Linear Regression via 5-fold CV RMSE
+    for name, model in base_models.items():
+        scores = -cross_val_score(
+            model,
+            X_dev,
+            y_dev,
+            scoring="neg_root_mean_squared_error",
+            cv=cv,
+        )
+        cv_results[name] = {
+            "model": model,
+            "rmse_cv_mean_mm": float(scores.mean()),
+            "rmse_cv_std_mm": float(scores.std()),
+        }
+
+    # Tune Random Forest hyperparameters on the development set (section 10.6 grid)
+    # Using n_jobs=1 keeps execution deterministic and portable inside sandboxes
+    rf = RandomForestRegressor(random_state=seed, n_jobs=1)
+    grid_search = GridSearchCV(
+        rf,
+        param_grid={
+            "n_estimators": [50, 100],
+            "max_depth": [5, 10, None],
+            "min_samples_leaf": [1, 2, 4],
+        },
+        scoring="neg_root_mean_squared_error",
+        cv=cv,
+        n_jobs=1,
+    )
+    grid_search.fit(X_dev, y_dev)
+
+    best_rf = grid_search.best_estimator_
+    cv_results["Random Forest"] = {
+        "model": best_rf,
+        "rmse_cv_mean_mm": float(-grid_search.best_score_),
+        "best_params": grid_search.best_params_,
+    }
+
+    # Select the winning architecture based ONLY on cross-validation RMSE
+    selected_name = min(cv_results, key=lambda k: cv_results[k]["rmse_cv_mean_mm"])
+    final_model = cv_results[selected_name]["model"]
+
+    # Fit winning model on the full 85% development set
+    final_model.fit(X_dev, y_dev)
+    train_time_s = time.perf_counter() - t0
+
+    # Evaluate ONCE on the held-out 15% test split (section 10.7)
+    test_preds = final_model.predict(X_test)
+    mae_test = float(mean_absolute_error(y_test, test_preds))
+    rmse_test = float(np.sqrt(mean_squared_error(y_test, test_preds)))
+    r2_test = float(r2_score(y_test, test_preds))
+    errors = test_preds - y_test.to_numpy()
+
+    summary: dict[str, Any] = {
+        "n_total": int(len(df)),
+        "n_dev": int(len(X_dev)),
+        "n_test": int(len(X_test)),
+        "cv_rmse_mm": {
+            k: round(v["rmse_cv_mean_mm"], 8) for k, v in cv_results.items()
+        },
+        "rf_best_params": grid_search.best_params_,
+        "selected_model": selected_name,
+        "test_metrics": {
+            "mae_mm": mae_test,
+            "rmse_mm": rmse_test,
+            "r2": r2_test,
+            "max_abs_error_mm": float(np.max(np.abs(errors))),
+            "max_underestimation_mm": float(np.min(errors)),
+        },
+    }
+    return final_model, summary, train_time_s
+
+
+def search_and_verify_level1_candidates(
+    model: Any,
+    n_candidates: int = 10000,
+    seed: int = 123,
+    top_k: int = 10,
+    n_elem: int = 8,
+) -> tuple[pd.DataFrame, dict[str, Any], float, float]:
+    """Explore 10,000 random candidates via ML and verify top 10 with 1D FE.
+
+    Reproduces Chapter 10, section 10.8.
+
+    Parameters
+    ----------
+    model : Any
+        Trained scikit-learn surrogate predicting `disp_mm` from `[b_mm, h_mm, t_mm]`.
+    n_candidates : int, default=10000
+        Number of random candidate designs generated inside the parameter bounds.
+    seed : int, default=123
+        Random seed (`default_rng(123)` as in section 10.8).
+    top_k : int, default=10
+        Number of lightest pre-selected candidates to re-verify with the FE solver.
+    n_elem : int, default=8
+        Number of 1D beam elements for verification runs.
+
+    Returns
+    -------
+    tuple[pd.DataFrame, dict[str, Any], float, float]
+        `(verificari_df, comparison_summary, predict_time_s, verify_fe_time_s)`.
+    """
+    rng = np.random.default_rng(seed)
+
+    # Step 1: Generate 10,000 uniform random candidate configurations in [min, max]
+    candidates = pd.DataFrame(
+        {
+            "b_mm": rng.uniform(BOUNDS_MIN[0], BOUNDS_MAX[0], n_candidates),
+            "h_mm": rng.uniform(BOUNDS_MIN[1], BOUNDS_MAX[1], n_candidates),
+            "t_mm": rng.uniform(BOUNDS_MIN[2], BOUNDS_MAX[2], n_candidates),
+        }
+    )
+
+    # Step 2: Calculate exact mass analytically from geometry (Hard rule: never learn mass)
+    b = candidates["b_mm"].to_numpy()
+    h = candidates["h_mm"].to_numpy()
+    t = candidates["t_mm"].to_numpy()
+    area_mm2 = b * h - (b - 2.0 * t) * (h - 2.0 * t)
+    candidates["mass_kg"] = DEFAULT_RHO_KG_M3 * area_mm2 * DEFAULT_L_MM * 1e-9
+    candidates["mass_g"] = candidates["mass_kg"] * 1000.0
+
+    # Step 3: Predict tip deflection for all 10,000 candidates using the ML surrogate
+    t_pred0 = time.perf_counter()
+    candidates["disp_ml_mm"] = model.predict(candidates[["b_mm", "h_mm", "t_mm"]])
+    predict_time_s = time.perf_counter() - t_pred0
+
+    # Step 4: Pre-select candidates satisfying the conservative threshold (<= 0.045 mm)
+    # and sort by mass ascending to find the lightest promising designs
+    preselected = candidates[candidates["disp_ml_mm"] <= U_PRESELECT_MM].sort_values(
+        "mass_kg"
+    )
+
+    # Step 5: Re-verify the top 10 lightest candidates using the 1D FE solver
+    verificari_rows: list[dict[str, float | bool | int]] = []
+    t_ver0 = time.perf_counter()
+
+    for rank, (_, row) in enumerate(preselected.head(top_k).iterrows(), start=1):
+        fe_res = analiza_grinda(
+            float(row["b_mm"]),
+            float(row["h_mm"]),
+            float(row["t_mm"]),
+            n_elem=n_elem,
+        )
+        verificari_rows.append(
+            {
+                "rank": rank,
+                "b_mm": float(row["b_mm"]),
+                "h_mm": float(row["h_mm"]),
+                "t_mm": float(row["t_mm"]),
+                "mass_kg": fe_res["mass_kg"],
+                "mass_g": fe_res["mass_g"],
+                "disp_ml_mm": float(row["disp_ml_mm"]),
+                "disp_cae_mm": fe_res["disp_mm"],
+                "abs_error_mm": float(abs(row["disp_ml_mm"] - fe_res["disp_mm"])),
+                "stress_MPa": fe_res["stress_MPa"],
+                "valid_rigiditate": bool(fe_res["disp_mm"] <= U_ADMIS_MM),
+            }
+        )
+
+    verify_fe_time_s = time.perf_counter() - t_ver0
+    verificari_df = pd.DataFrame(verificari_rows)
+
+    # Step 6: Compare the initial reference tube (20 x 25 x 2 mm) against the lightest FE-valid solution
+    initial_fe = analiza_grinda(20.0, 25.0, 2.0, n_elem=n_elem)
+    valid_df = verificari_df[verificari_df["valid_rigiditate"]].sort_values("mass_kg")
+
+    if valid_df.empty:
+        raise RuntimeError("No candidate passed the 1D FE rigidity check (u <= 0.05 mm)")
+
+    best_row = valid_df.iloc[0]
+    mass_reduction_pct = float(
+        (initial_fe["mass_g"] - float(best_row["mass_g"])) / initial_fe["mass_g"] * 100.0
+    )
+
+    comparison_summary: dict[str, Any] = {
+        "n_candidates_evaluated": int(n_candidates),
+        "n_preselected_le_0_045mm": int(len(preselected)),
+        "n_verified_in_fe": int(len(verificari_df)),
+        "n_passed_fe_le_0_05mm": int(len(valid_df)),
+        "initial_design": {
+            "b_mm": 20.0,
+            "h_mm": 25.0,
+            "t_mm": 2.0,
+            "mass_g": initial_fe["mass_g"],
+            "disp_cae_mm": initial_fe["disp_mm"],
+            "stress_MPa": initial_fe["stress_MPa"],
+        },
+        "selected_design": {
+            "b_mm": float(best_row["b_mm"]),
+            "h_mm": float(best_row["h_mm"]),
+            "t_mm": float(best_row["t_mm"]),
+            "mass_g": float(best_row["mass_g"]),
+            "disp_ml_mm": float(best_row["disp_ml_mm"]),
+            "disp_cae_mm": float(best_row["disp_cae_mm"]),
+            "stress_MPa": float(best_row["stress_MPa"]),
+        },
+        "mass_reduction_percent": mass_reduction_pct,
+    }
+    return verificari_df, comparison_summary, predict_time_s, verify_fe_time_s
+
+
+def run_level1_pipeline(results_dir: str | Path = "results") -> dict[str, Any]:
+    """Execute the full Gate 0.5 (Level I) pipeline and write evidence files to `results/`.
+
+    Produces:
+    - `results/level1_dataset.csv`
+    - `results/level1_verification.csv`
+    - `results/level1_models.json`
+    """
+    out_dir = Path(results_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Verify nodal exactness across 1, 2, 4, 8, 16 elements on the reference tube
+    convergence_table = convergenta_grinda(20.0, 25.0, 2.0, (1, 2, 4, 8, 16))
+
+    # 2. Generate 300 LHS samples and solve with 1D beam FE
+    dataset_df, fe_300_time_s = generate_level1_dataset(n_samples=300, seed=42, n_elem=8)
+    dataset_path = out_dir / "level1_dataset.csv"
+    dataset_df.to_csv(dataset_path, index=False, encoding="utf-8")
+
+    # 3. Train and compare Dummy, Linear Regression, and Random Forest surrogates
+    best_model, model_summary, ml_train_time_s = train_and_evaluate_level1_models(
+        dataset_df, seed=42
+    )
+
+    # 4. Evaluate 10,000 candidates with ML and verify top 10 with 1D FE
+    verificari_df, opt_summary, ml_predict_time_s, fe_verify_time_s = (
+        search_and_verify_level1_candidates(
+            best_model, n_candidates=10000, seed=123, top_k=10, n_elem=8
+        )
+    )
+    verificari_path = out_dir / "level1_verification.csv"
+    verificari_df.to_csv(verificari_path, index=False, encoding="utf-8")
+
+    # 5. Assemble the Chapter 10 section 10.18 timing & deliverables table
+    full_report: dict[str, Any] = {
+        "gate": "0.5",
+        "description": "Chapter 10 Level I 1D Euler-Bernoulli Beam FE + LHS Surrogate Reproduction",
+        "reference_tube_convergence": convergence_table,
+        "models": model_summary,
+        "optimization": opt_summary,
+        "section_10_18_time_table": {
+            "initial_fe_runs": 300,
+            "total_fe_time_s": round(fe_300_time_s, 6),
+            "mean_single_fe_time_ms": round((fe_300_time_s / 300.0) * 1000.0, 6),
+            "ml_training_and_cv_time_s": round(ml_train_time_s, 6),
+            "candidates_evaluated_by_ml": 10000,
+            "ml_prediction_time_s": round(ml_predict_time_s, 6),
+            "final_fe_verifications": 10,
+            "final_fe_verification_time_s": round(fe_verify_time_s, 6),
+            "test_mae_mm": round(model_summary["test_metrics"]["mae_mm"], 6),
+            "test_rmse_mm": round(model_summary["test_metrics"]["rmse_mm"], 6),
+            "test_r2": round(model_summary["test_metrics"]["r2"], 6),
+            "mass_reduction_percent": round(opt_summary["mass_reduction_percent"], 4),
+            "pedagogical_conclusion": (
+                "In Level I (1D analytical/beam FE), solving 300 FE runs takes only a few "
+                "milliseconds, whereas GridSearchCV training takes longer than the FE runs "
+                "themselves. This proves Prof. Vladu's section 10.8 conclusion: ML brings no "
+                "speed advantage for simple 1D beams, which directly motivates moving to 3D "
+                "solid FEA (CalculiX) in Level II where each simulation costs seconds/minutes."
+            ),
+        },
+    }
+
+    models_json_path = out_dir / "level1_models.json"
+    models_json_path.write_text(
+        json.dumps(full_report, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return full_report
+
+
+if __name__ == "__main__":
+    report = run_level1_pipeline()
+    print(json.dumps(report["section_10_18_time_table"], indent=2))

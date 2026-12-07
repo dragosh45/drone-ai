@@ -1,120 +1,365 @@
+// ==============================================================================
+// CONTRACTUL DE STUDIU PENTRU OPTIMIZAREA BRAȚULUI DE DRONĂ (drone-ai)
+// ==============================================================================
+// Acest fișier definește toate specificațiile de proiectare:
+// 1. Proprietățile mecanice ale filamentului Prusament PETG (printare 3D)
+// 2. Geometria parametrică a brațului casetat (tub dreptunghiular cu decupaje)
+// 3. Forțele și momentele aplicate de motor și elice (7.4 N tracțiune, 13 N*mm cuplu)
+// 4. Sistemul de unități compatibil CalculiX (mm, N, MPa, s, t/mm^3)
+// 5. Constrângerile de rezistență, rigiditate și vibrații
+//
+// ------------------------------------------------------------------------------
+// SCHEMA SECȚIUNII CASETARE (PROFIL TUBULAR DREPTUNGHIULAR):
+// ------------------------------------------------------------------------------
+//                ◄────────────── b (Lățime exterioară = 20 mm) ──────────────►
+//         ▲      ┌────────────────────────────────────────────────────────────┐
+//         │      │               Perete superior (grosime t)                  │
+//         │      ├───────────────┬────────────────────────────┬───────────────┤
+//         │      │               │                            │               │
+//  h (Înălțime   │ Perete stânga │     GOL INTERIOR (Aer)     │ Perete dreapta│
+//  exterioară    │  (grosime t)  │  (lățime internă = b - 2t) │  (grosime t)  │
+//  18 - 30 mm)   │               │ (înălțime internă = h - 2t)│               │
+//         │      │               │                            │               │
+//         │      ├───────────────┴────────────────────────────┴───────────────┤
+//         │      │               Perete inferior (grosime t)                  │
+//         ▼      └────────────────────────────────────────────────────────────┘
+//                                ▲                                            ▲
+//                                └────────── grosime perete t (1.6 - 3.2 mm) ─┘
+//
+// Semnificația celor 3 variabile geometrice libere (t, h, r):
+// • t (Grosimea peretelui, mm): Grosimea pereților din plastic. Oferă rezistență și rigiditate.
+// • h (Înălțimea secțiunii, mm): Înălțimea pe verticală. Oprește încovoierea verticală (I ~ h^3).
+// • r (Raportul găurilor, 0..0.7): Dimensiunea relativă a celor 4 găuri circulare de pe pereții laterali.
+// ==============================================================================
+
 {
+  // Versiunea schemei de configurare (pentru compatibilitate)
   "schema_version": 1,
+
+  // Identificatorul unic al studiului curent
   "study_id": "petg_box_arm_v1",
+
+  // Indicator de blocare: 'false' în faza de explorare; devine 'true' când datasetul este înghețat
   "frozen": false,
+
+  // Documentele de referință din care provin valorile din acest contract
   "sources": {
     "plan": "docs/PLAN.md section 3",
     "assumptions": "docs/assumptions.md",
     "material": "https://prusament.com/wp-content/uploads/2022/10/PETG_Prusament_TDS_2021_10_EN.pdf",
     "material_version": "1.1, 2022-02-16, horizontal printed specimens"
   },
+
+  // Sistemul coerent de unități la granița cu solverul CalculiX (ccx):
+  // Lungime: mm | Forță: N | Tensiune: MPa | Timp: s | Masă solver: tone | Densitate: tone/mm^3
+  // Notă: 1 tonă = 1000 kg = 1.000.000 g. În rezultate raportăm masa în grame (g).
   "units": {
-    "length": "mm", "force": "N", "stress": "MPa",
-    "time": "s", "solver_mass": "tonne", "density": "tonne/mm^3",
-    "reported_mass": "g", "moment": "N*mm", "frequency": "Hz"
+    "length": "mm",
+    "force": "N",
+    "stress": "MPa",
+    "time": "s",
+    "solver_mass": "tonne",
+    "density": "tonne/mm^3",
+    "reported_mass": "g",
+    "moment": "N*mm",
+    "frequency": "Hz"
   },
+
+  // Datele de referință ale dronei quadcopter de clasă 450
   "reference": {
+    // Distanța diagonală între axele motoarelor opuse (450 mm)
     "vehicle_class_mm": 450,
+
+    // Masa totală estimată la decolare a dronei complet echipate (1.5 kg)
     "takeoff_mass_kg": 1.5,
+
+    // Accelerația gravitațională standard (m/s^2)
     "gravity_m_s2": 9.81,
+
+    // Numărul de brațe / motoare ale dronei
     "motor_count": 4,
+
+    // Tracțiunea necesară per motor la plutire în punct fix (hover): (1.5 kg * 9.81 m/s^2) / 4 = 3.68 N ~ 3.7 N
     "hover_thrust_N": 3.7,
+
+    // Descrierea motorului de referință (clasa 2212, 920 KV - cel mai comun motor DIY)
     "motor_description": "generic 2212-size 920 KV; datasheet not selected",
+
+    // Dimensiunile elicei: diametru 10 inch (254 mm), pas 4.5 inch
     "propeller_inches": [10.0, 4.5],
+
+    // Numărul de pale ale fiecărei elice (2 pale)
     "blade_count": 2,
+
+    // Intervalul de turație al motorului la plutire (RPM: 4500 - 6000 rot/min)
     "hover_rpm": [4500, 6000],
+
+    // Turația maximă atinsă la 100% accelerație (8000 rot/min)
     "maximum_rpm": 8000,
+
     "status": "planning assumptions; hover thrust rounded to 0.1 N"
   },
+
+  // Dimensiunile de legătură (interfețele) brațului cu restul dronei
   "interfaces": {
+    // Lungimea efectivă a brațului de la fața de prindere până la axul motorului (L = 200 mm)
     "reach_mm": 200.0,
+
+    // Lățimea exterioară fixată a secțiunii (b = 20 mm); fixă pentru compatibilitate cu ramele
     "outer_width_mm": 20.0,
+
+    // Masa concentrată a ansamblului de la capăt (motor 2212 + elice + șuruburi ~ 70 g)
     "tip_mass_g": 70.0,
+
+    // Sistemul de coordonate: X = de-a lungul brațului, Y = lateral, Z = vertical (axul motorului)
     "axes": {"x": "along arm", "y": "lateral", "z": "motor axis"},
+
+    // Originea sistemului de coordonate la fața de prindere pe cadru
     "origin": "root-pad free face; motor axis at x=reach_mm",
+
+    // Pad-ul de la rădăcină (unde brațul se fixează cu șuruburi de corpul central)
     "root_pad": {
       "length_mm": 30.0,
-      "width_mm": null, "height_mm": null, "bolt_layout": null
+      "width_mm": null,
+      "height_mm": null,
+      "bolt_layout": null
     },
+
+    // Pad-ul de la vârf (unde se montează motorul)
     "motor_pad": {
-      "length_mm": 25.0, "width_mm": 25.0, "thickness_mm": null,
+      "length_mm": 25.0,
+      "width_mm": 25.0,
+      "thickness_mm": null,
       "mass_model": "density adjusted to tip_mass_g; do not add a second tip mass"
     }
   },
+
+  // Proprietățile mecanice ale materialului propus: Prusament PETG (imprimare FDM)
   "material": {
     "name": "unfilled PETG",
     "reference_grade": "Prusament PETG",
     "process": "FDM/FFF",
     "model": "isotropic_linear_elastic",
+
+    // Modulul de elasticitate Young (E = 1500 MPa, măsurat pe epruvete printate pe plan orizontal)
     "youngs_modulus_MPa": 1500.0,
+
+    // Coeficientul Poisson (contracție transversală presupusă = 0.38)
     "poisson_ratio": 0.38,
+
+    // Densitatea fizică: 1.27 g/cm^3
     "density_g_cm3": 1.27,
     "density_kg_m3": 1270.0,
+
+    // Densitatea în unități coerente CalculiX (tone/mm^3): 1.27e-9
     "density_tonne_mm3": 1.27e-9,
+
+    // Limita de curgere la tracțiune a PETG-ului (47 MPa)
     "yield_reference_MPa": 47.0,
+
+    // Rezistența la rupere între straturi (adhesiunea straturilor Z: 18 MPa)
     "interlayer_adhesion_MPa": 18.0,
+
     "status": "TDS reference proposal; Poisson ratio assumed; actual filament/printer open"
   },
+
+  // Geometria brațului și cele 3 variabile libere de optimizare (t, h, r)
   "geometry": {
     "family": "rectangular_box_with_side_wall_holes",
+
+    // Ordinea strictă a parametrilor în vectorul de intrare ML: [grosime, înălțime, raport_găuri]
     "parameter_order": ["t_mm", "h_mm", "r"],
-    "ranges": {"t_mm": [1.6, 3.2], "h_mm": [18.0, 30.0], "r": [0.0, 0.7]},
-    "baseline": {"t_mm": 2.5, "h_mm": 25.0, "r": 0.4},
+
+    // Domeniul de variație în care algoritmul DoE (LHS) va genera geometrii:
+    // • t_mm: grosimea peretelui între 1.6 mm și 3.2 mm
+    // • h_mm: înălțimea exterioară între 18.0 mm și 30.0 mm
+    // • r: raportul diametrului găurilor între 0.0 (fără găuri) și 0.7 (găuri mari)
+    "ranges": {
+      "t_mm": [1.6, 3.2],
+      "h_mm": [18.0, 30.0],
+      "r": [0.0, 0.7]
+    },
+
+    // Configurația de bază (baseline) de la care pornește studiul
+    "baseline": {
+      "t_mm": 2.5,
+      "h_mm": 25.0,
+      "r": 0.4
+    },
+
+    // Număr fix de găuri circulare pe fiecare perete lateral (menține topologia stabilă pentru ML)
     "holes_per_side": 4,
+
+    // Formula de calcul a diametrului găurii în funcție de r și spațiul intern disponibil:
+    // diametru_gaura = r * (h_mm - 2 * t_mm)
     "hole_ratio_definition": "diameter / (h_mm - 2*t_mm)",
+
+    // Poziția centrelor găurilor de-a lungul brațului (între 15% și 85% din lungimea L)
     "hole_centre_span_fraction": [0.15, 0.85],
+
+    // Când r = 0, profilul este o casetă continuă fără decupaje laterale
     "no_holes_when_r_zero": true,
+
+    // Criterii de validitate geometrică pentru ca piesa să fie realizabilă la imprimanta 3D:
     "validity": {
+      // Puntea minimă de material rămasă între două găuri adiacente (2.0 mm)
       "minimum_ligament_mm": 2.0,
+
+      // Diametrul minim al unei găuri decupate (pentru a putea fi printată curat cu duză de 0.4 mm)
       "minimum_nonzero_hole_diameter_mm": 3.0,
+
+      // Înălțimea interioară minimă a cavității goale (6.0 mm)
       "minimum_internal_height_mm": 6.0,
+
+      // Grosimea minimă absolută a peretelui (1.6 mm = 4 perimetre de printare la duză 0.4 mm)
       "minimum_wall_mm": 1.6
     },
+
     "status": "provisional; not every point in the rectangular bounds is geometrically valid"
   },
-  "factors": {"thrust_load_factor": 2.0, "material_process_factor": 2.0},
-  "loads": {
-    "LC1": {"force_N": [0.0, 0.0, 7.4], "application": "pressure on motor-pad top", "role": "dataset and search", "load_factor_included": true},
-    "LC2": {"force_N": [0.0, 5.0, 0.0], "application": "motor pad", "role": "sensitivity"},
-    "LC3": {"moment_Nmm": [0.0, 0.0, 13.0], "application": "about motor z axis", "role": "sensitivity"}
+
+  // Factori de siguranță aplicați în calcul
+  "factors": {
+    // Factor de sarcină pe tracțiune (2.0): forța de calcul = 3.7 N (hover) * 2.0 = 7.4 N (tracțiune maximă)
+    "thrust_load_factor": 2.0,
+
+    // Coeficient de siguranță pentru material plastic printat 3D (2.0)
+    "material_process_factor": 2.0
   },
+
+  // Cazurile de solicitare mecanică (Load Cases):
+  "loads": {
+    // LC1 (Cazul principal): Tracțiune verticală maximă pe axa Z = +7.4 N aplicată pe suportul motorului
+    "LC1": {
+      "force_N": [0.0, 0.0, 7.4],
+      "application": "pressure on motor-pad top",
+      "role": "dataset and search",
+      "load_factor_included": true
+    },
+
+    // LC2 (Sensibilitate): Forță laterală de 5.0 N pe axa Y (vânt / accelerație laterală)
+    "LC2": {
+      "force_N": [0.0, 5.0, 0.0],
+      "application": "motor pad",
+      "role": "sensitivity"
+    },
+
+    // LC3 (Sensibilitate): Cuplul de torsiune al elicei (13.0 N*mm) în jurul axei motorului Z
+    "LC3": {
+      "moment_Nmm": [0.0, 0.0, 13.0],
+      "application": "about motor z axis",
+      "role": "sensitivity"
+    }
+  },
+
+  // Condițiile de fixare (reazeme):
   "supports": {
     "default": "A",
+    // Fixare A: Încadrare completă a fețelor pad-ului de la rădăcină (selectate prin bounding box)
     "A": "root-pad faces contacting frame fixed; identify geometrically",
+    // Fixare B (Sensibilitate): Fixare doar pe găurile șuruburilor de montaj
     "B": "bolt-hole surfaces fixed; bolt geometry not yet specified"
   },
+
+  // Constrângerile admisibile impuse optimizării:
   "limits": {
+    // Deplasarea maximă admisibilă la capăt: 2.0 mm (reprezintă 1% din lungimea brațului de 200 mm)
     "tip_deflection_mm": 2.0,
+
+    // Tensiunea echivalentă von Mises admisibilă: 47 MPa / 2.0 = 23.5 MPa
     "body_stress_MPa": 23.5,
+
+    // Zonă de excludere a singularităților de tensiune la rădăcina încastrată (5.0 mm)
     "stress_exclusion_beyond_root_face_mm": 5.0,
+
+    // Cazul de încărcare utilizat în optimizare (LC1)
     "search_load_case": "LC1",
+
+    // Constrângerea modală este momentan dezactivată în căutarea inițială (se raportează f1 pe finaliști)
     "modal_constraint_enabled": false
   },
+
+  // Analiza modală (vibrații proprii ale brațului):
   "modal": {
+    // Numărul de frecvențe proprii calculate (primele 6 moduri)
     "mode_count": 6,
+
+    // Banda de frecvență 1P a rotației motorului la plutire: 4500..6000 RPM / 60 = 75..100 Hz
     "hover_1p_band_Hz": [75.0, 100.0],
+
+    // Banda de trecere a palelor elicei (2 pale): 2 * 1P = 150..200 Hz
     "hover_blade_pass_band_Hz": [150.0, 200.0],
+
+    // Marja de separare obligatorie față de banda de vibrații (minim 20% distanță pentru a evita rezonanța)
     "separation_fraction": 0.2,
+
     "separation_normalisation": null,
     "check": "f1 against hover 1P with 20% separation; report f2-f3 against blade pass; below-band allowed"
   },
+
+  // Parametrii rețelei de discretizare cu elemente finite (Gmsh):
   "mesh": {
+    // Tipul elementului finit: C3D10 (tetraedru parabolic de ordinul 2 cu 10 noduri)
+    // C3D10 elimină fenomenul de shear-locking (blocare la încovoiere) specific tetraedrelor liniare C3D4
     "element": "C3D10",
+
+    // Dimensiunea elementului raportată la grosimea peretelui (minim 2 straturi de elemente pe grosime)
     "wall_size_over_thickness": 0.5,
+
     "hole_refinement_factor": null,
+
+    // Numărul de plase rulate în studiul de convergență (3 mărimi: grosieră, medie, fină)
     "convergence_mesh_count": 3,
-    "relative_change_limits": {"u_tip_mm": 0.02, "f1_Hz": 0.02, "sigma_hole_MPa": 0.05}
+
+    // Variația relativă maxim admisă între plasa medie și fină pentru a declara convergența:
+    // < 2% pe deplasare la vârf, < 2% pe frecvența proprie f1, < 5% pe tensiunea de pe muchia găurii
+    "relative_change_limits": {
+      "u_tip_mm": 0.02,
+      "f1_Hz": 0.02,
+      "sigma_hole_MPa": 0.05
+    }
   },
+
+  // Ieșirile extrase din fiecare simulare FEA (țintele pe care le învață modelele ML):
   "outputs": {
+    // Deplasarea pe verticală Z la centrul suportului de motor sub forța de 7.4 N
     "u_tip_mm": "motor-pad-centre z displacement under LC1",
+
+    // Tensiunea maximă von Mises pe corpul brațului (în afara zonei de încastrare)
     "sigma_body_MPa": "maximum von Mises outside documented root-face exclusion zone",
+
+    // Tensiunea maximă pe muchiile decupajelor circulare (concentrator de tensiune)
     "sigma_hole_MPa": "maximum von Mises on hole-edge surfaces",
+
+    // Primele 6 frecvențe proprii de vibrație în Hz
     "frequencies": ["f1_Hz", "f2_Hz", "f3_Hz", "f4_Hz", "f5_Hz", "f6_Hz"],
+
+    // Tipul primului mod de vibrație (încovoiere verticală, încovoiere orizontală sau torsiune)
     "mode1_type": "dominant vertical, lateral or torsional motion",
+
+    // Masa calculată exact din geometria CAD și densitate (în grame)
     "mass_g": "closed-form mass checked against CAD; pad accounting to resolve in Gate 1",
+
     "no_hole_stress_convention": null,
+
+    // Câmpuri de proveniență (trasabilitate completă a fiecărui rând simulat)
     "provenance": ["t_solve_s", "n_elements", "status", "failure_reason", "os", "ccx_version", "config_hash"]
   },
-  "seeds": {"sampling": 0, "split": 42, "cv": 42, "models": 42, "design_search": 0},
-  "solver": {"executable": null, "omp_num_threads": 1, "version_probe_timeout_s": 15.0}
+
+  // Semințe de generare pseudo-aleatoare (reproductibilitate 100%):
+  "seeds": {
+    "sampling": 0,
+    "split": 42,
+    "cv": 42,
+    "models": 42,
+    "design_search": 0
+  },
+
+  // Setările rezolvitorului CalculiX (ccx):
+  "solver": {
+    "executable": null,
+    // OMP_NUM_THREADS = 1 pentru rulare deterministă și comparație corectă de timp
+    "omp_num_threads": 1,
+    "version_probe_timeout_s": 15.0
+  }
 }

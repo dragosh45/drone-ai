@@ -1,5 +1,6 @@
 .DS_Store
 .obsidian/
+.vscode/
 # Local course materials, internal plans and agent instructions.
 /docs/
 AGENTS.md

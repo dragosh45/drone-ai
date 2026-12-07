@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 from typing import Any
 
 
@@ -194,11 +195,26 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _strip_comments(text: str) -> str:
+    """Remove line and block comments from JSON/JSONC text, preserving string literals."""
+    pattern = r'//.*?$|/\*.*?\*/|\'(?:\\.|[^\\\'])*\'|"(?:\\.|[^\\"])*"'
+
+    def replacer(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if token.startswith('/'):
+            return " "
+        return token
+
+    return re.sub(pattern, replacer, text, flags=re.DOTALL | re.MULTILINE)
+
+
 def load_config(path: str | Path) -> dict[str, Any]:
-    """Read UTF-8 JSON and validate it before exposing values to other code."""
+    """Read UTF-8 JSON/JSONC and validate it before exposing values to other code."""
     file = Path(path)
     try:
-        data = json.loads(file.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
+        raw = file.read_text(encoding="utf-8")
+        clean = _strip_comments(raw)
+        data = json.loads(clean, object_pairs_hook=_unique_object)
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ConfigError(f"Cannot read configuration {file}: {exc}") from exc
     validate_config(data)

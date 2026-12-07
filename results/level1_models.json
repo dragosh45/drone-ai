@@ -1,0 +1,98 @@
+{
+  "gate": "0.5",
+  "description": "Chapter 10 Level I 1D Euler-Bernoulli Beam FE + LHS Surrogate Reproduction",
+  "reference_tube_convergence": [
+    {
+      "n_elem": 1,
+      "disp_fe_mm": 0.040560982310209465,
+      "disp_analytic_mm": 0.040560982310209444,
+      "abs_error_mm": 2.0816681711721685e-17
+    },
+    {
+      "n_elem": 2,
+      "disp_fe_mm": 0.04056098231020948,
+      "disp_analytic_mm": 0.040560982310209444,
+      "abs_error_mm": 3.469446951953614e-17
+    },
+    {
+      "n_elem": 4,
+      "disp_fe_mm": 0.04056098231020956,
+      "disp_analytic_mm": 0.040560982310209444,
+      "abs_error_mm": 1.1796119636642288e-16
+    },
+    {
+      "n_elem": 8,
+      "disp_fe_mm": 0.040560982310201686,
+      "disp_analytic_mm": 0.040560982310209444,
+      "abs_error_mm": 7.757683384568281e-15
+    },
+    {
+      "n_elem": 16,
+      "disp_fe_mm": 0.04056098230982461,
+      "disp_analytic_mm": 0.040560982310209444,
+      "abs_error_mm": 3.848310559106949e-13
+    }
+  ],
+  "models": {
+    "n_total": 300,
+    "n_dev": 255,
+    "n_test": 45,
+    "cv_rmse_mm": {
+      "Baseline": 0.01492391,
+      "Regresie liniara": 0.00507376,
+      "Random Forest": 0.00279303
+    },
+    "rf_best_params": {
+      "max_depth": 10,
+      "min_samples_leaf": 1,
+      "n_estimators": 50
+    },
+    "selected_model": "Random Forest",
+    "test_metrics": {
+      "mae_mm": 0.0014581864641626194,
+      "rmse_mm": 0.002194541670806388,
+      "r2": 0.9764133218434168,
+      "max_abs_error_mm": 0.007266514492125467,
+      "max_underestimation_mm": -0.007266514492125467
+    }
+  },
+  "optimization": {
+    "n_candidates_evaluated": 10000,
+    "n_preselected_le_0_045mm": 8953,
+    "n_verified_in_fe": 10,
+    "n_passed_fe_le_0_05mm": 4,
+    "initial_design": {
+      "b_mm": 20.0,
+      "h_mm": 25.0,
+      "t_mm": 2.0,
+      "mass_g": 79.70400000000001,
+      "disp_cae_mm": 0.040560982310201686,
+      "stress_MPa": 3.2861906964290064
+    },
+    "selected_design": {
+      "b_mm": 15.793287146781314,
+      "h_mm": 27.726319011807423,
+      "t_mm": 1.5032672926824726,
+      "mass_g": 59.19672011031171,
+      "disp_ml_mm": 0.0366250598296532,
+      "disp_cae_mm": 0.046454316278401325,
+      "stress_MPa": 4.1740973834625255
+    },
+    "mass_reduction_percent": 25.729298265693433
+  },
+  "section_10_18_time_table": {
+    "initial_fe_runs": 300,
+    "total_fe_time_s": 0.011848,
+    "mean_single_fe_time_ms": 0.039492,
+    "ml_training_and_cv_time_s": 2.561679,
+    "candidates_evaluated_by_ml": 10000,
+    "ml_prediction_time_s": 0.02191,
+    "final_fe_verifications": 10,
+    "final_fe_verification_time_s": 0.00063,
+    "test_mae_mm": 0.001458,
+    "test_rmse_mm": 0.002195,
+    "test_r2": 0.976413,
+    "mass_reduction_percent": 25.7293,
+    "pedagogical_conclusion": "In Level I (1D analytical/beam FE), solving 300 FE runs takes only a few milliseconds, whereas GridSearchCV training takes longer than the FE runs themselves. This proves Prof. Vladu's section 10.8 conclusion: ML brings no speed advantage for simple 1D beams, which directly motivates moving to 3D solid FEA (CalculiX) in Level II where each simulation costs seconds/minutes."
+  }
+}

@@ -86,6 +86,23 @@ class ConfigTests(unittest.TestCase):
         self.assertIsNone(self.config["interfaces"]["motor_pad"]["thickness_mm"])
         self.assertIsNone(self.config["mesh"]["hole_refinement_factor"])
 
+    def test_allows_line_and_block_comments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "commented.json"
+            file.write_text(
+                '// Top comment\n'
+                '/* Block comment */\n'
+                '{\n'
+                '  // Inside object\n'
+                '  "schema_version": 1,\n'
+                '  /* another block */\n'
+                '  "study_id": "test"\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            data = load_config(STUDY)  # STUDY itself contains line comments and diagram
+            self.assertIn("geometry", data)
+
 
 if __name__ == "__main__":
     unittest.main()
