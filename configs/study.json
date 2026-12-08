@@ -39,8 +39,9 @@
   // Identificatorul unic al studiului curent
   "study_id": "petg_box_arm_v1",
 
-  // Indicator de blocare: 'false' în faza de explorare; devine 'true' când datasetul este înghețat
-  "frozen": false,
+  // Indicator de blocare: 'true' după validarea pilotului Gate 2 (9 dec. 2026);
+  // domeniile (t, h, r), regula de mesh (scale=2.4) și contractul de etichete sunt înghețate pentru Gate 3–5
+  "frozen": true,
 
   // Documentele de referință din care provin valorile din acest contract
   "sources": {
@@ -233,7 +234,7 @@
       "minimum_wall_mm": 1.6
     },
 
-    "status": "provisional; not every point in the rectangular bounds is geometrically valid"
+    "status": "frozen after Gate 2 pilot (2026-12-09); not every point in rectangular bounds is geometrically valid"
   },
 
   // Factori de siguranță aplicați în calcul
@@ -329,6 +330,9 @@
 
     // Rafinarea locală în jurul găurilor: h_hole = hole_refinement_factor * h_wall = 0.5 * (0.5 * t)
     "hole_refinement_factor": 0.5,
+
+    // Factorul de scară al mesh-ului înghețat din studiul de convergență Gate 1 (T1.4) și verificat în Gate 2 (14/14 PASS)
+    "frozen_mesh_scale": 2.4,
 
     // Numărul de plase rulate în studiul de convergență (3 mărimi: grosieră, medie, fină)
     "convergence_mesh_count": 3,

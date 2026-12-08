@@ -75,7 +75,10 @@ def doctor(config_path: Path) -> int:
         return 1
     print(f"Config: {config_path.resolve()}")
     print(f"Config SHA256: {config_hash(config)}")
-    print(f"Ranges frozen: {config['frozen']} (Gate 0 does not freeze ranges)")
+    frozen_note = (
+        "locked after Gate 2 pilot" if config["frozen"] else "not yet frozen"
+    )
+    print(f"Ranges frozen: {config['frozen']} ({frozen_note})")
     for distribution, module_name in (
         ("cadquery", "cadquery"), ("gmsh", "gmsh"), ("scikit-learn", "sklearn"),
         ("scipy", "scipy"), ("pandas", "pandas"), ("matplotlib", "matplotlib"),

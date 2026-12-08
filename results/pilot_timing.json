@@ -1,0 +1,96 @@
+{
+  "config_hash": "faf72b8f9601a4120959cfbb02f4d45c2deb5c7a7a0ee0de4bb9abba61927e91",
+  "mesh_scale": 2.4,
+  "plan_metadata": {
+    "seed": 0,
+    "n_corners": 8,
+    "n_lhs": 6,
+    "n_total": 14,
+    "rejected_raw_corners": [
+      {
+        "t_mm": 3.2,
+        "h_mm": 18.0,
+        "r": 0.7,
+        "reason": "Vertical ligament to inner wall = 1.740 mm < minimum_ligament_mm=2 mm"
+      }
+    ],
+    "lhs_sampling": {
+      "sampler": "scipy.stats.qmc.LatinHypercube",
+      "seed": 0,
+      "n_requested": 6,
+      "n_rejected_invalid": 3,
+      "n_duplicates": 0,
+      "rejected_examples": [
+        {
+          "t_mm": 1.69,
+          "h_mm": 26.68,
+          "r": 0.1,
+          "reason": "Hole diameter d=2.330 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 2.93,
+          "h_mm": 18.86,
+          "r": 0.17,
+          "reason": "Hole diameter d=2.210 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 2.86,
+          "h_mm": 22.9,
+          "r": 0.08,
+          "reason": "Hole diameter d=1.374 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        }
+      ]
+    }
+  },
+  "counts": {
+    "n_planned": 14,
+    "n_ok": 14,
+    "n_failed": 0,
+    "n_feasible_search": 11,
+    "n_violates_u_limit": 3,
+    "n_violates_sigma_limit": 0,
+    "n_no_hole_cases": 4
+  },
+  "ranges_observed": {
+    "mass_g": [
+      54.319891479480276,
+      95.61901490747505
+    ],
+    "u_tip_mm": [
+      0.4752467,
+      2.779346
+    ],
+    "sigma_body_MPa": [
+      0.7256275377059533,
+      2.964035003852036
+    ],
+    "f1_Hz": [
+      29.05868,
+      48.39021
+    ],
+    "n_elements": [
+      12279,
+      47654
+    ]
+  },
+  "timing_s": {
+    "total_wall_s": 198.08509158500237,
+    "min_wall_s": 5.4198275829985505,
+    "median_wall_s": 10.47074729149972,
+    "mean_wall_s": 14.148935113214455,
+    "max_wall_s": 29.467787041998236,
+    "mean_ccx_solve_s": 12.55074176785716,
+    "est_gate3_120_cases_min": 28.29787022642891,
+    "est_gate3_150_cases_min": 35.37233778303614
+  },
+  "gate2_checks": {
+    "all_regenerated_and_solved": true,
+    "some_designs_violate_2mm_limit": true,
+    "some_designs_feasible": true,
+    "all_stresses_below_23p5_MPa": true,
+    "no_hole_stress_is_none": true
+  },
+  "gate2_pass": true,
+  "pilot_csv": "results/pilot.csv",
+  "pilot_figure": "results/pilot_overview.png"
+}

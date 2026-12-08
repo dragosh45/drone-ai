@@ -222,6 +222,9 @@ def validate_config(data: dict[str, Any]) -> None:
     hole_refinement = _at(data, "mesh.hole_refinement_factor")
     if hole_refinement is not None and not 0 < hole_refinement <= 1.0:
         raise ConfigError("mesh.hole_refinement_factor must be in (0, 1]")
+    frozen_scale = data["mesh"].get("frozen_mesh_scale")
+    if frozen_scale is not None:
+        _positive(data, "mesh.frozen_mesh_scale")
     no_hole_conv = _at(data, "outputs.no_hole_stress_convention")
     if no_hole_conv is not None and no_hole_conv != "nan":
         raise ConfigError("outputs.no_hole_stress_convention must be 'nan' or null")

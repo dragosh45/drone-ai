@@ -1,4 +1,4 @@
-"""Command-line entry point for `drone-arm` (`doctor`, `benchmark`)."""
+"""Command-line entry point for `drone-arm` (`doctor`, `benchmark`, `dataset`)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from .benchmark import (
     DEFAULT_TUBE_SIZES_MM,
     run_gate1_benchmark,
 )
+from .dataset import DEFAULT_PILOT_LHS_COUNT, DEFAULT_PILOT_MESH_SCALE, run_pilot
 from .doctor import doctor
 
 
@@ -62,6 +63,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     bench.add_argument("--timeout", type=float, default=300.0, help="Per-solve ccx timeout [s]")
 
+    ds = commands.add_parser(
+        "dataset",
+        help="Run Gate 2 (--pilot) resumable 3D FEA dataset generation",
+    )
+    mode = ds.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--pilot",
+        action="store_true",
+        help="Run Gate 2 pilot batch (8 corners + LHS) and write results/pilot.{csv,timing}",
+    )
+    ds.add_argument("--config", type=Path, default=Path("configs/study.json"))
+    ds.add_argument("--results-dir", type=Path, default=Path("results"))
+    ds.add_argument("--raw-csv", type=Path, default=Path("data/raw/pilot_raw.csv"))
+    ds.add_argument("--work-dir", type=Path, default=Path("outputs/pilot"))
+    ds.add_argument("--n-lhs", type=int, default=DEFAULT_PILOT_LHS_COUNT)
+    ds.add_argument("--mesh-scale", type=float, default=DEFAULT_PILOT_MESH_SCALE)
+    ds.add_argument("--timeout", type=float, default=300.0)
+
     return parser
 
 
@@ -82,5 +101,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             timeout_s=args.timeout,
         )
         return 0 if summary["gate1_pass"] else 1
+    if args.command == "dataset":
+        if args.pilot:
+            summary = run_pilot(
+                config_path=args.config,
+                results_dir=args.results_dir,
+                raw_csv=args.raw_csv,
+                work_dir=args.work_dir,
+                n_lhs=args.n_lhs,
+                mesh_scale=args.mesh_scale,
+                timeout_s=args.timeout,
+            )
+            return 0 if summary["gate2_pass"] else 1
     parser.error(f"Unknown command: {args.command}")
     return 2

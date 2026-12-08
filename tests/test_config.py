@@ -21,7 +21,7 @@ class ConfigTests(unittest.TestCase):
         self.assertAlmostEqual(self.config["material"]["density_tonne_mm3"] * 1000 * 1e6, 1.27)
         self.assertEqual(self.config["loads"]["LC3"]["moment_Nmm"], [0, 0, 13])
         self.assertEqual(self.config["limits"]["body_stress_MPa"], 23.5)
-        self.assertFalse(self.config["frozen"])
+        self.assertTrue(self.config["frozen"])
 
     def test_hash_ignores_formatting_and_key_order(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -105,9 +105,10 @@ class ConfigTests(unittest.TestCase):
         self.assertAlmostEqual(total_len, 242.5)
         self.assertEqual(self.config["geometry"]["hole_span_reference"], "hollow_free_span")
         self.assertEqual(self.config["mesh"]["hole_refinement_factor"], 0.5)
+        self.assertEqual(self.config["mesh"]["frozen_mesh_scale"], 2.4)
         self.assertEqual(self.config["outputs"]["no_hole_stress_convention"], "nan")
         self.assertEqual(self.config["modal"]["separation_normalisation"], "nearest_band_edge")
-        self.assertFalse(self.config["frozen"])
+        self.assertTrue(self.config["frozen"])
 
     def test_rejects_invalid_gate1_pad_bolt_and_mesh_rules(self):
         invalid_cases = [
