@@ -1,0 +1,256 @@
+{
+  "config_hash": "faf72b8f9601a4120959cfbb02f4d45c2deb5c7a7a0ee0de4bb9abba61927e91",
+  "baseline_params": {
+    "t_mm": 2.5,
+    "h_mm": 25.0,
+    "r": 0.4
+  },
+  "analytical_reference": {
+    "area_mm2": 200.0,
+    "Iy_mm4": 16041.666666666666,
+    "Iz_mm4": 11041.666666666666,
+    "u_euler_bernoulli_mm": 0.8200865800865801,
+    "u_timoshenko_mm": 0.8453294806590538,
+    "sigma_root_nominal_MPa": 1.1532467532467532,
+    "m_eff_kg": 0.08092494623288699,
+    "f_vertical_rayleigh_eb_Hz": 53.1453081038594,
+    "f_vertical_rayleigh_tim_Hz": 52.34579188353657,
+    "f_lateral_rayleigh_eb_Hz": 44.09176675995068,
+    "f_lateral_rayleigh_tim_Hz": 43.463099432393584,
+    "f1_rayleigh_min_Hz": 43.463099432393584,
+    "mass_g": 75.52087165305618
+  },
+  "baseline_convergence": {
+    "all_runs_ok": true,
+    "converged": true,
+    "metric_limits": {
+      "u_tip_mm": 0.02,
+      "f1_Hz": 0.02,
+      "sigma_hole_MPa": 0.05
+    },
+    "finest_two_rel_changes": {
+      "u_tip_mm": 0.007427939489027074,
+      "f1_Hz": 0.0009924080536168885,
+      "sigma_hole_MPa": 0.013523104232840082
+    },
+    "metric_passed": {
+      "u_tip_mm": true,
+      "f1_Hz": true,
+      "sigma_hole_MPa": true
+    }
+  },
+  "finest_mesh": {
+    "status": "ok",
+    "failure_reason": null,
+    "t_mm": 2.5,
+    "h_mm": 25.0,
+    "r": 0.4,
+    "load_case": "LC1",
+    "clamp_mode": "A",
+    "mesh_scale": 1.8,
+    "u_tip_mm": 0.8949319,
+    "u_tip_vector_mm": [
+      -0.1016403,
+      -3.449476e-05,
+      0.8949319
+    ],
+    "u_tip_mean_mm": [
+      -0.10162277578125,
+      -3.3385405679882814e-05,
+      0.8776889125
+    ],
+    "sigma_body_MPa": 1.0916891052991577,
+    "sigma_hole_MPa": 0.6778160592666882,
+    "mode1_type": "lateral",
+    "mode_types": [
+      "lateral",
+      "vertical",
+      "lateral",
+      "lateral",
+      "vertical",
+      "vertical"
+    ],
+    "mass_g": 75.52087165305618,
+    "reaction_force_N": [
+      -7.439616e-11,
+      -4.657413e-11,
+      -7.4
+    ],
+    "t_solve_s": 17.344489749997592,
+    "n_elements": 36052,
+    "n_nodes": 68508,
+    "os": "Darwin arm64",
+    "ccx_version": "2.23",
+    "config_hash": "faf72b8f9601a4120959cfbb02f4d45c2deb5c7a7a0ee0de4bb9abba61927e91",
+    "f1_Hz": 40.36646,
+    "f2_Hz": 51.38051,
+    "f3_Hz": 339.6949,
+    "f4_Hz": 410.9994,
+    "f5_Hz": 500.4023,
+    "f6_Hz": 646.0982,
+    "mesh_level": 3,
+    "rel_change_u_tip_mm": 0.007427939489027074,
+    "rel_change_f1_Hz": 0.0009924080536168885,
+    "rel_change_sigma_hole_MPa": 0.013523104232840082
+  },
+  "modal_assessment": {
+    "passed": true,
+    "summary": "passes the assessed modal checks",
+    "f1_Hz": 40.36646,
+    "hover_1p_band_Hz": [
+      75.0,
+      100.0
+    ],
+    "allowed_below_Hz": 60.0,
+    "allowed_above_Hz": 120.0,
+    "f1_position": "below_band",
+    "f1_separation_fraction": 0.46178053333333335,
+    "blade_pass_band_Hz": [
+      150.0,
+      200.0
+    ],
+    "f2_f3_vs_blade_pass": [
+      {
+        "mode": 2,
+        "freq_Hz": 51.38051,
+        "within_blade_pass_margin": false
+      },
+      {
+        "mode": 3,
+        "freq_Hz": 339.6949,
+        "within_blade_pass_margin": false
+      }
+    ]
+  },
+  "meets_limits_on_converged_mesh": true,
+  "no_hole_check": {
+    "status": "ok",
+    "failure_reason": null,
+    "t_mm": 2.5,
+    "h_mm": 25.0,
+    "r": 0.0,
+    "load_case": "LC1",
+    "clamp_mode": "A",
+    "mesh_scale": 2.4,
+    "u_tip_mm": 0.8812705,
+    "u_tip_vector_mm": [
+      -0.1012783,
+      0.0001376796,
+      0.8812705
+    ],
+    "u_tip_mean_mm": [
+      -0.1012663251572327,
+      0.00013711216496855346,
+      0.8700166251572327
+    ],
+    "sigma_body_MPa": 1.0886189343937385,
+    "sigma_hole_MPa": null,
+    "mode1_type": "lateral",
+    "mode_types": [
+      "lateral",
+      "vertical",
+      "lateral",
+      "lateral",
+      "vertical",
+      "vertical"
+    ],
+    "mass_g": 76.79761490747505,
+    "reaction_force_N": [
+      5.230119e-11,
+      1.655521e-11,
+      -7.4
+    ],
+    "t_solve_s": 8.637471750000259,
+    "n_elements": 19979,
+    "n_nodes": 37841,
+    "os": "Darwin arm64",
+    "ccx_version": "2.23",
+    "config_hash": "faf72b8f9601a4120959cfbb02f4d45c2deb5c7a7a0ee0de4bb9abba61927e91",
+    "f1_Hz": 42.42483,
+    "f2_Hz": 51.55646,
+    "f3_Hz": 355.7801,
+    "f4_Hz": 423.2606,
+    "f5_Hz": 503.667,
+    "f6_Hz": 670.5735
+  },
+  "corner_params": {
+    "t_mm": 1.6,
+    "h_mm": 30.0,
+    "r": 0.7
+  },
+  "corner_convergence": {
+    "all_runs_ok": true,
+    "converged": true,
+    "metric_limits": {
+      "u_tip_mm": 0.02,
+      "f1_Hz": 0.02,
+      "sigma_hole_MPa": 0.05
+    },
+    "finest_two_rel_changes": {
+      "u_tip_mm": 0.005652753655925244,
+      "f1_Hz": 0.00044482725132104407,
+      "sigma_hole_MPa": 0.0095244698346682
+    },
+    "metric_passed": {
+      "u_tip_mm": true,
+      "f1_Hz": true,
+      "sigma_hole_MPa": true
+    },
+    "finest_mesh": {
+      "status": "ok",
+      "failure_reason": null,
+      "t_mm": 1.6,
+      "h_mm": 30.0,
+      "r": 0.7,
+      "load_case": "LC1",
+      "clamp_mode": "A",
+      "mesh_scale": 1.8,
+      "u_tip_mm": 0.867701,
+      "u_tip_vector_mm": [
+        -0.0930443,
+        8.87379e-06,
+        0.867701
+      ],
+      "u_tip_mean_mm": [
+        -0.09298367228882834,
+        9.92365401479564e-06,
+        0.8356175016348774
+      ],
+      "sigma_body_MPa": 1.7556477058449032,
+      "sigma_hole_MPa": 1.7556477058449032,
+      "mode1_type": "lateral",
+      "mode_types": [
+        "lateral",
+        "vertical",
+        "lateral",
+        "lateral",
+        "vertical",
+        "vertical"
+      ],
+      "mass_g": 60.34087533971131,
+      "reaction_force_N": [
+        3.504838e-11,
+        1.116283e-10,
+        -7.4
+      ],
+      "t_solve_s": 47.1727705839985,
+      "n_elements": 77047,
+      "n_nodes": 149409,
+      "os": "Darwin arm64",
+      "ccx_version": "2.23",
+      "config_hash": "faf72b8f9601a4120959cfbb02f4d45c2deb5c7a7a0ee0de4bb9abba61927e91",
+      "f1_Hz": 31.40545,
+      "f2_Hz": 53.00669,
+      "f3_Hz": 249.5682,
+      "f4_Hz": 376.4206,
+      "f5_Hz": 503.6433,
+      "f6_Hz": 519.4187,
+      "mesh_level": 3,
+      "rel_change_u_tip_mm": 0.005652753655925244,
+      "rel_change_f1_Hz": 0.00044482725132104407,
+      "rel_change_sigma_hole_MPa": 0.0095244698346682
+    }
+  },
+  "recommended_mesh_scale_for_gate2": 2.4,
+  "convergence_figure": "results/gate1_convergence.png"
+}

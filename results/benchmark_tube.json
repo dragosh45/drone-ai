@@ -1,0 +1,109 @@
+{
+  "config_hash": "faf72b8f9601a4120959cfbb02f4d45c2deb5c7a7a0ee0de4bb9abba61927e91",
+  "all_runs_ok": true,
+  "converged": true,
+  "finest_two_rel_change_u_tip": 0.0008660427575712054,
+  "finest_mesh": {
+    "status": "ok",
+    "failure_reason": null,
+    "u_tip_mm": 0.04200067166666667,
+    "u_tip_centre_z_mm": 0.0418145,
+    "u_euler_bernoulli_mm": 0.040560982310209444,
+    "u_timoshenko_mm": 0.042116891567672524,
+    "rel_err_vs_eb": 0.03549444008644848,
+    "rel_err_vs_timoshenko": 0.002759460555609009,
+    "sigma_body_MPa": 3.0905565634715177,
+    "reaction_force_N": [
+      1.65512e-11,
+      -5.78258e-11,
+      20.0
+    ],
+    "n_elements": 17685,
+    "n_nodes": 34896,
+    "target_size_mm": 2.5,
+    "t_solve_s": 2.8388523749999877,
+    "ccx_version": "2.23",
+    "os": "Darwin arm64",
+    "mesh_level": 3,
+    "rel_change_u_tip_mm": 0.0008660427575712054
+  },
+  "calibration_checks": {
+    "rel_err_vs_timoshenko_lt_1p5pct": true,
+    "rel_err_vs_eb_lt_5pct": true,
+    "equilibrium_rf_z_ok": true
+  },
+  "meshes": [
+    {
+      "status": "ok",
+      "failure_reason": null,
+      "u_tip_mm": 0.04198178911290323,
+      "u_tip_centre_z_mm": 0.04176647,
+      "u_euler_bernoulli_mm": 0.040560982310209444,
+      "u_timoshenko_mm": 0.042116891567672524,
+      "rel_err_vs_eb": 0.035028905163772564,
+      "rel_err_vs_timoshenko": 0.0032077973881860897,
+      "sigma_body_MPa": 3.1523367961083872,
+      "reaction_force_N": [
+        -4.108536e-11,
+        3.243711e-12,
+        20.0
+      ],
+      "n_elements": 4530,
+      "n_nodes": 9171,
+      "target_size_mm": 5.0,
+      "t_solve_s": 0.5671532499982277,
+      "ccx_version": "2.23",
+      "os": "Darwin arm64",
+      "mesh_level": 1,
+      "rel_change_u_tip_mm": null
+    },
+    {
+      "status": "ok",
+      "failure_reason": null,
+      "u_tip_mm": 0.04196429728915663,
+      "u_tip_centre_z_mm": 0.04179835,
+      "u_euler_bernoulli_mm": 0.040560982310209444,
+      "u_timoshenko_mm": 0.042116891567672524,
+      "rel_err_vs_eb": 0.03459765762610636,
+      "rel_err_vs_timoshenko": 0.0036231135023512256,
+      "sigma_body_MPa": 3.0559906944567348,
+      "reaction_force_N": [
+        -8.582912e-11,
+        -4.745282e-11,
+        20.0
+      ],
+      "n_elements": 9268,
+      "n_nodes": 18445,
+      "target_size_mm": 3.5,
+      "t_solve_s": 1.3600072919980448,
+      "ccx_version": "2.23",
+      "os": "Darwin arm64",
+      "mesh_level": 2,
+      "rel_change_u_tip_mm": 0.0004168263232450204
+    },
+    {
+      "status": "ok",
+      "failure_reason": null,
+      "u_tip_mm": 0.04200067166666667,
+      "u_tip_centre_z_mm": 0.0418145,
+      "u_euler_bernoulli_mm": 0.040560982310209444,
+      "u_timoshenko_mm": 0.042116891567672524,
+      "rel_err_vs_eb": 0.03549444008644848,
+      "rel_err_vs_timoshenko": 0.002759460555609009,
+      "sigma_body_MPa": 3.0905565634715177,
+      "reaction_force_N": [
+        1.65512e-11,
+        -5.78258e-11,
+        20.0
+      ],
+      "n_elements": 17685,
+      "n_nodes": 34896,
+      "target_size_mm": 2.5,
+      "t_solve_s": 2.8388523749999877,
+      "ccx_version": "2.23",
+      "os": "Darwin arm64",
+      "mesh_level": 3,
+      "rel_change_u_tip_mm": 0.0008660427575712054
+    }
+  ]
+}

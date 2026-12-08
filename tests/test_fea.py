@@ -17,6 +17,7 @@ from drone_arm.config import load_config
 from drone_arm.fea import (
     FEAError,
     MeshData,
+    c3d10_min_gauss_det,
     consistent_t6_torque_loads,
     consistent_t6_uniform_loads,
     gmsh_tet10_to_calculix,
@@ -66,6 +67,14 @@ class FEAUnitTests(unittest.TestCase):
         flat_coords[4] = (0.5, 0.5, 0.0)
         with self.assertRaisesRegex(FEAError, "zero-volume"):
             gmsh_tet10_to_calculix([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], flat_coords)
+
+        # Straight-edge C3D10 has constant positive Gauss Jacobian (= 1.0 for unit tet)
+        self.assertAlmostEqual(c3d10_min_gauss_det(ccx, coords), 1.0, places=9)
+
+        # Severely curved midside node (like a sliver tet on an M3 bolt hole) drives Gauss det <= 0
+        curved_bad = dict(coords)
+        curved_bad[8] = (0.8, 0.8, 0.5)  # push edge 1-4 midpoint far across the opposite face
+        self.assertLess(c3d10_min_gauss_det(ccx, curved_bad), 0.0)
 
     def test_consistent_t6_uniform_and_torque_equilibrium(self) -> None:
         # Two T6 triangles forming a 25 x 25 mm square centred at (200, 0, 16)

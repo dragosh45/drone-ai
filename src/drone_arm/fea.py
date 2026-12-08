@@ -117,6 +117,66 @@ def gmsh_tet10_to_calculix(
     return tuple(c)
 
 
+_C3D10_GAUSS_A = (5.0 - math.sqrt(5.0)) / 20.0
+_C3D10_GAUSS_B = (5.0 + 3.0 * math.sqrt(5.0)) / 20.0
+_C3D10_GAUSS_PTS: tuple[tuple[float, float, float], ...] = (
+    (_C3D10_GAUSS_A, _C3D10_GAUSS_A, _C3D10_GAUSS_A),
+    (_C3D10_GAUSS_B, _C3D10_GAUSS_A, _C3D10_GAUSS_A),
+    (_C3D10_GAUSS_A, _C3D10_GAUSS_B, _C3D10_GAUSS_A),
+    (_C3D10_GAUSS_A, _C3D10_GAUSS_A, _C3D10_GAUSS_B),
+)
+
+
+def c3d10_min_gauss_det(
+    ccx_nodes: Sequence[int],
+    coords: Mapping[int, tuple[float, float, float]],
+) -> float:
+    """Return the minimum Jacobian determinant across CalculiX's 4 C3D10 Gauss points.
+
+    Even when a tetrahedron's 4 corner vertices have positive signed volume,
+    excessively curved midside nodes on small cylindrical surfaces can drive
+    the quadratic Jacobian negative at an integration point, causing CalculiX
+    `e_c3d` to abort with `*ERROR: nonpositive jacobian`.
+    """
+    pts = [coords[n] for n in ccx_nodes]
+    min_det = float("inf")
+    for g, h, r in _C3D10_GAUSS_PTS:
+        t = 1.0 - g - h - r
+        dn = (
+            (1.0 - 4.0 * t, 1.0 - 4.0 * t, 1.0 - 4.0 * t),
+            (4.0 * g - 1.0, 0.0, 0.0),
+            (0.0, 4.0 * h - 1.0, 0.0),
+            (0.0, 0.0, 4.0 * r - 1.0),
+            (4.0 * (t - g), -4.0 * g, -4.0 * g),
+            (4.0 * h, 4.0 * g, 0.0),
+            (-4.0 * h, 4.0 * (t - h), -4.0 * h),
+            (-4.0 * r, -4.0 * r, 4.0 * (t - r)),
+            (4.0 * r, 0.0, 4.0 * g),
+            (0.0, 4.0 * r, 4.0 * h),
+        )
+        j00 = j01 = j02 = 0.0
+        j10 = j11 = j12 = 0.0
+        j20 = j21 = j22 = 0.0
+        for (x, y, z), (dg, dh, dr) in zip(pts, dn):
+            j00 += x * dg
+            j01 += x * dh
+            j02 += x * dr
+            j10 += y * dg
+            j11 += y * dh
+            j12 += y * dr
+            j20 += z * dg
+            j21 += z * dh
+            j22 += z * dr
+        det = (
+            j00 * (j11 * j22 - j12 * j21)
+            - j01 * (j10 * j22 - j12 * j20)
+            + j02 * (j10 * j21 - j11 * j20)
+        )
+        if det < min_det:
+            min_det = det
+    return min_det
+
+
 def _triangle_area(
     p0: tuple[float, float, float],
     p1: tuple[float, float, float],
@@ -328,6 +388,12 @@ def _extract_volume_c3d10(
             for idx, eid in enumerate(etags):
                 raw = enodes[10 * idx : 10 * (idx + 1)]
                 ccx_conn = gmsh_tet10_to_calculix([int(n) for n in raw], coords)
+                min_det = c3d10_min_gauss_det(ccx_conn, coords)
+                if min_det <= 0.0:
+                    raise FEAError(
+                        f"Non-positive quadratic C3D10 Gauss Jacobian ({min_det:.3e}) "
+                        f"in element {int(eid)}"
+                    )
                 out.append((int(eid), ccx_conn))
             return out
     raise FEAError(f"No 10-node tetrahedra (Gmsh type 11) generated in volume {vol_tag}")
@@ -405,6 +471,7 @@ def mesh_tube_step(
 
         gmsh.option.setNumber("Mesh.ElementOrder", 2)
         gmsh.option.setNumber("Mesh.SecondOrderIncomplete", 1)
+        gmsh.option.setNumber("Mesh.SecondOrderLinear", 1)
         gmsh.option.setNumber("Mesh.Algorithm", 6)
         gmsh.option.setNumber("Mesh.Algorithm3D", 1)
         gmsh.option.setNumber("Mesh.Optimize", 1)
@@ -600,11 +667,13 @@ def mesh_arm_step(
 
         # 4. Graded background mesh size field:
         #    h_hole around side-wall holes, h_wall inside hollow span, h_pad in solid pads.
-        #    MeshSizeFromCurvature=8 gives 8 quadratic C3D10 edges (16 nodes) around each
-        #    3.2 mm M3 bolt cylinder while MeshSizeExtendFromBoundary=0 prevents those fine
-        #    bolt edges from flooding the bulk solid root pad.
+        #    Mesh.SecondOrderLinear=1 keeps full quadratic 10-node C3D10 displacement/stress
+        #    interpolation while placing midside nodes at exact straight-edge midpoints so
+        #    sliver tets on small curved M3 bolt cylinders (d = 3.2 mm) can never invert at
+        #    CalculiX Gauss integration points (verified on Gate 1 T1.4 mesh_scale=2.40).
         gmsh.option.setNumber("Mesh.ElementOrder", 2)
         gmsh.option.setNumber("Mesh.SecondOrderIncomplete", 1)
+        gmsh.option.setNumber("Mesh.SecondOrderLinear", 1)
         gmsh.option.setNumber("Mesh.Algorithm", 6)
         gmsh.option.setNumber("Mesh.Algorithm3D", 1)
         gmsh.option.setNumber("Mesh.Optimize", 1)
@@ -1216,13 +1285,19 @@ def parse_dat(
 
     freqs_hz = [float(m["freq_Hz"]) for m in eigenmodes]
     mode1_info: dict[str, Any] = {"mode_type": None}
+    mode_types: list[str] = []
     if expect_modal:
         if not freqs_hz:
             raise FEAError(f"Expected EIGENVALUE OUTPUT section in {path.name}")
         if any(f <= 0.0 for f in freqs_hz):
             raise FEAError(f"Non-positive eigenfrequency detected: {freqs_hz}")
         if modal_load_blocks:
-            mode1_info = classify_mode_shape(modal_load_blocks[0][3], node_coords=node_coords)
+            mode_infos = [
+                classify_mode_shape(block[3], node_coords=node_coords)
+                for block in modal_load_blocks
+            ]
+            mode1_info = mode_infos[0]
+            mode_types = [str(info["mode_type"]) for info in mode_infos]
 
     return {
         "u_tip_centre_mm": list(centre_vec),
@@ -1232,6 +1307,7 @@ def parse_dat(
         "sigma_hole_MPa": sigma_hole,
         "frequencies_Hz": freqs_hz,
         "mode1_type": mode1_info["mode_type"],
+        "mode_types": mode_types,
         "mode1_amplitudes": mode1_info,
         "stress_points_body": stress_counts_by_elset[body_elset_u],
         "stress_points_hole": stress_counts_by_elset.get(hole_elset_u, 0),
@@ -1486,6 +1562,7 @@ def run_fea(
             "sigma_body_MPa": parsed["sigma_body_MPa"],
             "sigma_hole_MPa": parsed["sigma_hole_MPa"],
             "mode1_type": parsed["mode1_type"],
+            "mode_types": parsed["mode_types"],
             "mass_g": mass_info["mass_g"],
             "reaction_force_N": rf,
             "t_solve_s": solve_info["t_solve_s"],
@@ -1510,6 +1587,7 @@ def run_fea(
             "sigma_body_MPa": None,
             "sigma_hole_MPa": None,
             "mode1_type": None,
+            "mode_types": [],
             "mass_g": None,
             "t_solve_s": None,
             "n_elements": mesh_n_elements,

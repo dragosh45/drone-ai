@@ -44,6 +44,8 @@ class DatParserTests(unittest.TestCase):
         self.assertAlmostEqual(parsed["frequencies_Hz"][0], 48.50592, places=4)
         self.assertAlmostEqual(parsed["frequencies_Hz"][1], 65.31580, places=4)
         self.assertEqual(parsed["mode1_type"], "vertical")
+        self.assertGreaterEqual(len(parsed["mode_types"]), 1)
+        self.assertEqual(parsed["mode_types"][0], "vertical")
 
     def test_no_hole_case_returns_none_never_zero(self) -> None:
         text = FIXTURE.read_text(encoding="utf-8").split("stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set EHOLES")[0]
