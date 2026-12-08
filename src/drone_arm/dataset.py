@@ -14,6 +14,7 @@ Enforces the `PLAN.md` §3.4 / §8 dataset contract:
 
 from __future__ import annotations
 
+from copy import deepcopy
 import csv
 import hashlib
 import itertools
@@ -32,6 +33,8 @@ from .geometry import GeometryError, validate_geometry
 
 DEFAULT_PILOT_MESH_SCALE = 2.4
 DEFAULT_PILOT_LHS_COUNT = 6
+DEFAULT_MAIN_TOTAL = 150
+DEFAULT_TEST_FRACTION = 0.20
 
 DATASET_COLUMNS: tuple[str, ...] = (
     "design_id",
@@ -468,6 +471,9 @@ def run_design_batch(
     results: list[dict[str, Any]] = []
     n_total = len(plan)
     u_lim = float(config["limits"]["tip_deflection_mm"])
+    batch_t0 = time.perf_counter()
+    new_runs_done = 0
+    remaining_new_initial = sum(1 for item in plan if str(item["design_id"]) not in completed_by_id)
 
     for idx, item in enumerate(plan, start=1):
         did = str(item["design_id"])
@@ -476,7 +482,7 @@ def run_design_batch(
             results.append(resumed)
             if verbose:
                 print(
-                    f"  [{idx:2d}/{n_total}] {did} ({item['sample_source']:14s}) "
+                    f"  [{idx:3d}/{n_total}] {did} ({item['sample_source']:14s}) "
                     f"t={item['t_mm']:.2f} h={item['h_mm']:5.2f} r={item['r']:.2f} -> RESUMED (ok)",
                     flush=True,
                 )
@@ -485,7 +491,7 @@ def run_design_batch(
         case_dir = run_root / f"case_{did}"
         if verbose:
             print(
-                f"  [{idx:2d}/{n_total}] {did} ({item['sample_source']:14s}) "
+                f"  [{idx:3d}/{n_total}] {did} ({item['sample_source']:14s}) "
                 f"t={item['t_mm']:.2f} h={item['h_mm']:5.2f} r={item['r']:.2f}...",
                 end=" ",
                 flush=True,
@@ -503,6 +509,7 @@ def run_design_batch(
             timeout_s=timeout_s,
         )
         t_wall = time.perf_counter() - t0
+        new_runs_done += 1
 
         record = annotate_record(item, fea_out, config, t_wall_s=t_wall)
         append_raw_row(raw_path, record)
@@ -515,16 +522,22 @@ def run_design_batch(
         results.append(record)
 
         if verbose:
+            elapsed_s = time.perf_counter() - batch_t0
+            rem = max(0, remaining_new_initial - new_runs_done)
+            eta_str = ""
+            if new_runs_done >= 2 and rem > 0:
+                eta_min = (elapsed_s / new_runs_done) * rem / 60.0
+                eta_str = f" | ETA ~{eta_min:.1f}m"
             if record["status"] == "ok":
                 flag = "OK" if float(record["u_tip_mm"]) <= u_lim else f"u>{u_lim:g}mm (kept)"
                 print(
                     f"OK | {record['n_elements']} elems, {record['t_wall_s']:.1f} s | "
                     f"m={record['mass_g']:.1f} g, u={record['u_tip_mm']:.3f} mm [{flag}], "
-                    f"σ_b={record['sigma_body_MPa']:.2f} MPa, f1={record['f1_Hz']:.1f} Hz ({record['mode1_type']})",
+                    f"f1={record['f1_Hz']:.1f} Hz ({record['mode1_type']}){eta_str}",
                     flush=True,
                 )
             else:
-                print(f"FAILED ({t_wall:.1f} s): {record['failure_reason']}", flush=True)
+                print(f"FAILED ({t_wall:.1f} s): {record['failure_reason']}{eta_str}", flush=True)
 
     return results
 
@@ -839,6 +852,637 @@ def run_pilot(
         )
     print(f"  Gate 2 verdict:   {'PASS' if summary['gate2_pass'] else 'REVIEW NEEDED'}", flush=True)
     return summary
+
+
+# ---------------------------------------------------------------------------
+# Gate 3: Main dataset (150 designs), QA (`u ~ 1/E`), and frozen 20% test split
+# ---------------------------------------------------------------------------
+
+
+def build_main_plan(
+    config: Mapping[str, Any],
+    *,
+    n_total: int = DEFAULT_MAIN_TOTAL,
+    n_pilot_lhs: int = DEFAULT_PILOT_LHS_COUNT,
+    seed: int | None = None,
+    require_frozen: bool = True,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Build the Gate 3 main dataset plan: 8 corners + 6 pilot LHS + fresh LHS up to `n_total`.
+
+    Corners and pilot LHS cases are explicitly tagged so `create_frozen_split` keeps
+    all of them in the development partition while drawing the 20% test split solely
+    from fresh `sample_source == "lhs"` designs (`PLAN.md` §8).
+    """
+    if require_frozen and not bool(config.get("frozen")):
+        raise DatasetError(
+            "Gate 3 main dataset requires configs/study.json to have frozen=true (complete Gate 2 first)"
+        )
+    if n_total < 20:
+        raise DatasetError(f"n_total must be >= 20 for Gate 3 main dataset, got {n_total}")
+
+    sampling_seed = int(config["seeds"]["sampling"] if seed is None else seed)
+    corners, rejected_corners = generate_corner_designs(config)
+    seen_ids = {row["design_id"] for row in corners}
+
+    pilot_lhs, pilot_lhs_meta = sample_lhs_designs(
+        n_pilot_lhs,
+        config,
+        seed=sampling_seed,
+        existing_ids=seen_ids,
+    )
+    for row in pilot_lhs:
+        row["sample_source"] = "pilot_lhs"
+        seen_ids.add(row["design_id"])
+
+    n_fresh = n_total - len(corners) - len(pilot_lhs)
+    if n_fresh < 1:
+        raise DatasetError(
+            f"n_total={n_total} leaves no room for fresh LHS designs beyond {len(corners)+len(pilot_lhs)} corner/pilot rows"
+        )
+
+    fresh_lhs, fresh_lhs_meta = sample_lhs_designs(
+        n_fresh,
+        config,
+        seed=sampling_seed + 100,
+        existing_ids=seen_ids,
+    )
+    plan = corners + pilot_lhs + fresh_lhs
+    meta = {
+        "seed": sampling_seed,
+        "fresh_lhs_seed": sampling_seed + 100,
+        "n_corners": len(corners),
+        "n_pilot_lhs": len(pilot_lhs),
+        "n_fresh_lhs": len(fresh_lhs),
+        "n_total": len(plan),
+        "rejected_raw_corners": rejected_corners,
+        "pilot_lhs_sampling": pilot_lhs_meta,
+        "fresh_lhs_sampling": fresh_lhs_meta,
+    }
+    return plan, meta
+
+
+def run_modulus_scaling_spot_check(
+    rows: Sequence[Mapping[str, Any]],
+    config: Mapping[str, Any],
+    *,
+    work_dir: str | Path,
+    mesh_scale: float,
+    scale_factor: float = 2.0,
+    timeout_s: float = 300.0,
+    runner: Callable[..., dict[str, Any]] = run_fea,
+    verbose: bool = True,
+) -> dict[str, Any]:
+    """Verify linear-elastic scaling (`u ~ 1/E`, `sigma ~ 1`, `f1 ~ sqrt(E)`) on 2 designs."""
+    ok_rows = [r for r in rows if r.get("status") == "ok"]
+    if len(ok_rows) < 2:
+        return {"passed": False, "reason": "fewer than 2 ok designs", "cases": []}
+
+    # Pick 1 corner + 1 fresh LHS design (or first 2 ok designs as fallback)
+    corner_pick = next((r for r in ok_rows if r.get("sample_source") == "corner"), ok_rows[0])
+    lhs_pick = next(
+        (r for r in ok_rows if r.get("sample_source") == "lhs" and r["design_id"] != corner_pick["design_id"]),
+        next(r for r in ok_rows if r["design_id"] != corner_pick["design_id"]),
+    )
+    picks = [corner_pick, lhs_pick]
+
+    scaled_cfg = deepcopy(dict(config))
+    base_e = float(config["material"]["youngs_modulus_MPa"])
+    scaled_e = base_e * float(scale_factor)
+    scaled_cfg["material"]["youngs_modulus_MPa"] = scaled_e
+
+    expected_u_ratio = 1.0 / float(scale_factor)
+    expected_sigma_ratio = 1.0
+    expected_f1_ratio = math.sqrt(float(scale_factor))
+    tol = 1e-3
+
+    check_dir = Path(work_dir)
+    check_dir.mkdir(parents=True, exist_ok=True)
+    case_reports: list[dict[str, Any]] = []
+
+    for idx, base_row in enumerate(picks, start=1):
+        did = str(base_row["design_id"])
+        if verbose:
+            print(
+                f"  - Spot check {idx}/2 ({did}, E={base_e:g} -> {scaled_e:g} MPa)...",
+                end=" ",
+                flush=True,
+            )
+        scaled_out = runner(
+            {"t_mm": base_row["t_mm"], "h_mm": base_row["h_mm"], "r": base_row["r"]},
+            scaled_cfg,
+            run_dir=check_dir / f"scale_e_{did}",
+            load_case="LC1",
+            clamp_mode="A",
+            include_modal=True,
+            mesh_scale=float(mesh_scale),
+            timeout_s=timeout_s,
+        )
+        if scaled_out.get("status") != "ok":
+            case_reports.append(
+                {
+                    "design_id": did,
+                    "status": "failed",
+                    "failure_reason": scaled_out.get("failure_reason"),
+                    "passed": False,
+                }
+            )
+            if verbose:
+                print(f"FAILED: {scaled_out.get('failure_reason')}", flush=True)
+            continue
+
+        u_ratio = float(scaled_out["u_tip_mm"]) / float(base_row["u_tip_mm"])
+        sigma_ratio = float(scaled_out["sigma_body_MPa"]) / float(base_row["sigma_body_MPa"])
+        f1_ratio = float(scaled_out["f1_Hz"]) / float(base_row["f1_Hz"])
+
+        u_err = abs(u_ratio - expected_u_ratio) / expected_u_ratio
+        s_err = abs(sigma_ratio - expected_sigma_ratio) / expected_sigma_ratio
+        f_err = abs(f1_ratio - expected_f1_ratio) / expected_f1_ratio
+        passed = bool(u_err < tol and s_err < tol and f_err < tol)
+
+        case_reports.append(
+            {
+                "design_id": did,
+                "t_mm": base_row["t_mm"],
+                "h_mm": base_row["h_mm"],
+                "r": base_row["r"],
+                "E_base_MPa": base_e,
+                "E_scaled_MPa": scaled_e,
+                "u_ratio": u_ratio,
+                "expected_u_ratio": expected_u_ratio,
+                "u_rel_err": u_err,
+                "sigma_ratio": sigma_ratio,
+                "expected_sigma_ratio": expected_sigma_ratio,
+                "sigma_rel_err": s_err,
+                "f1_ratio": f1_ratio,
+                "expected_f1_ratio": expected_f1_ratio,
+                "f1_rel_err": f_err,
+                "passed": passed,
+            }
+        )
+        if verbose:
+            print(
+                f"{'PASS' if passed else 'FAIL'} | u_ratio={u_ratio:.5f} (exp {expected_u_ratio:.5f}), "
+                f"σ_ratio={sigma_ratio:.5f}, f1_ratio={f1_ratio:.5f} (exp {expected_f1_ratio:.5f})",
+                flush=True,
+            )
+
+    return {
+        "scale_factor": float(scale_factor),
+        "tolerance": tol,
+        "passed": bool(len(case_reports) == 2 and all(c["passed"] for c in case_reports)),
+        "cases": case_reports,
+    }
+
+
+def create_frozen_split(
+    rows: Sequence[Mapping[str, Any]],
+    config: Mapping[str, Any],
+    *,
+    dataset_csv_path: str | Path,
+    split_path: str | Path = Path("data/splits/split_v1.json"),
+    test_fraction: float = DEFAULT_TEST_FRACTION,
+    seed: int | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Freeze a 20% fresh test split by `design_id` before any ML model is fit.
+
+    Per `PLAN.md` §8: pilot, benchmark, and corner cases are locked strictly into
+    `dev_ids`; `test_ids` are drawn only from fresh `sample_source == "lhs"` rows,
+    stratified by `feasible_search` so the test set evaluates the 2.0 mm boundary.
+    """
+    out_path = Path(split_path)
+    ds_path = Path(dataset_csv_path)
+    ds_sha = hashlib.sha256(ds_path.read_bytes()).hexdigest() if ds_path.is_file() else ""
+
+    if out_path.is_file() and not overwrite:
+        existing = json.loads(out_path.read_text(encoding="utf-8"))
+        if existing.get("dataset_sha256") != ds_sha:
+            raise DatasetError(
+                f"Frozen split {out_path} already exists for a different dataset SHA256; "
+                "refusing to overwrite a frozen test split silently."
+            )
+        return existing
+
+    split_seed = int(config["seeds"]["split"] if seed is None else seed)
+    ok_rows = [r for r in rows if r.get("status") == "ok"]
+    dev_locked_sources = {"corner", "corner_clamped", "pilot_lhs", "baseline"}
+
+    locked_dev = [r for r in ok_rows if str(r.get("sample_source")) in dev_locked_sources]
+    fresh_pool = [r for r in ok_rows if str(r.get("sample_source")) not in dev_locked_sources]
+
+    n_test = max(1, int(round(float(test_fraction) * len(ok_rows))))
+    if len(fresh_pool) < n_test:
+        raise DatasetError(
+            f"Need {n_test} fresh LHS designs for {test_fraction:.0%} test split, "
+            f"only {len(fresh_pool)} available"
+        )
+
+    # Stratified draw over feasible_search=True vs False inside fresh_pool
+    rng = random.Random(split_seed)
+    feas_ids = sorted(str(r["design_id"]) for r in fresh_pool if r.get("feasible_search") is True)
+    infeas_ids = sorted(str(r["design_id"]) for r in fresh_pool if r.get("feasible_search") is not True)
+    rng.shuffle(feas_ids)
+    rng.shuffle(infeas_ids)
+
+    n_test_infeas = int(round(n_test * len(infeas_ids) / len(fresh_pool)))
+    if infeas_ids and n_test_infeas == 0 and n_test >= 5:
+        n_test_infeas = 1
+    n_test_infeas = min(n_test_infeas, len(infeas_ids))
+    n_test_feas = min(n_test - n_test_infeas, len(feas_ids))
+    # Fill any remainder if one stratum ran short
+    while (n_test_feas + n_test_infeas) < n_test:
+        if n_test_feas < len(feas_ids):
+            n_test_feas += 1
+        elif n_test_infeas < len(infeas_ids):
+            n_test_infeas += 1
+        else:
+            break
+
+    test_ids = sorted(feas_ids[:n_test_feas] + infeas_ids[:n_test_infeas])
+    test_set = set(test_ids)
+    dev_ids = sorted(str(r["design_id"]) for r in ok_rows if str(r["design_id"]) not in test_set)
+
+    # Hard anti-leakage assertions
+    if set(dev_ids) & test_set:
+        raise DatasetError("Split overlap detected between dev_ids and test_ids")
+    locked_ids = {str(r["design_id"]) for r in locked_dev}
+    if locked_ids & test_set:
+        raise DatasetError("Corner/pilot design leaked into frozen test_ids")
+    if len(dev_ids) + len(test_ids) != len(ok_rows):
+        raise DatasetError("Split partition does not cover all ok rows")
+
+    by_id = {str(r["design_id"]): r for r in ok_rows}
+    payload = {
+        "schema_version": 1,
+        "config_hash": config_hash(dict(config)),
+        "dataset_csv": str(ds_path),
+        "dataset_sha256": ds_sha,
+        "split_seed": split_seed,
+        "test_fraction_requested": float(test_fraction),
+        "n_total_ok": len(ok_rows),
+        "n_dev": len(dev_ids),
+        "n_test": len(test_ids),
+        "dev_feasible_count": sum(1 for did in dev_ids if by_id[did].get("feasible_search") is True),
+        "test_feasible_count": sum(1 for did in test_ids if by_id[did].get("feasible_search") is True),
+        "policy": "Pilot, corner, and benchmark cases are locked in dev_ids; test_ids are fresh LHS only and evaluated once in Gate 4.",
+        "dev_ids": dev_ids,
+        "test_ids": test_ids,
+    }
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return payload
+
+
+def build_dataset_qa(
+    rows: Sequence[Mapping[str, Any]],
+    plan_meta: Mapping[str, Any],
+    config: Mapping[str, Any],
+    *,
+    mesh_scale: float,
+    pilot_csv_path: str | Path | None = None,
+    modulus_check: Mapping[str, Any] | None = None,
+    split_info: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Produce the Gate 3 QA report (`results/dataset_qa.json`)."""
+    cfg_sha = config_hash(dict(config))
+    u_lim = float(config["limits"]["tip_deflection_mm"])
+    s_lim = float(config["limits"]["body_stress_MPa"])
+
+    ok_rows = [r for r in rows if r.get("status") == "ok"]
+    failed_rows = [r for r in rows if r.get("status") != "ok"]
+    ids = [str(r["design_id"]) for r in rows]
+    n_duplicates = len(ids) - len(set(ids))
+
+    hashes = sorted({str(r.get("config_hash")) for r in ok_rows})
+    oses = sorted({str(r.get("os")) for r in ok_rows})
+    ccx_versions = sorted({str(r.get("ccx_version")) for r in ok_rows})
+
+    viol_u = [r for r in ok_rows if float(r["u_tip_mm"]) > u_lim]
+    viol_s = [
+        r
+        for r in ok_rows
+        if float(r["sigma_body_MPa"]) > s_lim
+        or (r.get("sigma_hole_MPa") is not None and float(r["sigma_hole_MPa"]) > s_lim)
+    ]
+    feas_rows = [r for r in ok_rows if r.get("feasible_search") is True]
+    mode_counts: dict[str, int] = {}
+    for r in ok_rows:
+        mt = str(r.get("mode1_type"))
+        mode_counts[mt] = mode_counts.get(mt, 0) + 1
+
+    wall_times = [float(r["t_wall_s"]) for r in ok_rows if r.get("t_wall_s") is not None]
+    solve_times = [float(r["t_solve_s"]) for r in ok_rows if r.get("t_solve_s") is not None]
+
+    # Cross-check matching pilot designs for exact reproducibility
+    pilot_repro: dict[str, Any] = {"checked": False, "n_matched": 0, "max_u_rel_diff": None, "passed": True}
+    if pilot_csv_path is not None and Path(pilot_csv_path).is_file():
+        pilot_raw = load_raw_csv(pilot_csv_path)
+        pilot_by_id = {
+            r["design_id"]: _deserialize_csv_row(r)
+            for r in pilot_raw
+            if r.get("status") == "ok"
+        }
+        diffs: list[float] = []
+        for r in ok_rows:
+            did = str(r["design_id"])
+            if did in pilot_by_id:
+                pu = float(pilot_by_id[did]["u_tip_mm"])
+                mu = float(r["u_tip_mm"])
+                diffs.append(abs(mu - pu) / max(abs(pu), 1e-12))
+        if diffs:
+            max_d = max(diffs)
+            pilot_repro = {
+                "checked": True,
+                "n_matched": len(diffs),
+                "max_u_rel_diff": max_d,
+                "passed": bool(max_d < 1e-4),
+            }
+
+    no_hole_ok = all(
+        r.get("sigma_hole_MPa") is None for r in ok_rows if float(r["r"]) == 0.0
+    )
+    single_machine_ok = bool(len(oses) == 1 and len(ccx_versions) == 1 and hashes == [cfg_sha])
+    min_ok_rate = (len(ok_rows) / len(rows)) if rows else 0.0
+    modulus_ok = True if modulus_check is None else bool(modulus_check.get("passed"))
+    split_ok = True if split_info is None else bool(
+        split_info.get("n_dev", 0) > 0 and split_info.get("n_test", 0) > 0
+    )
+
+    checks = {
+        "zero_duplicates": n_duplicates == 0,
+        "single_machine_solver_and_hash": single_machine_ok,
+        "high_completion_rate_ge_95pct": min_ok_rate >= 0.95,
+        "both_feasible_and_infeasible_present": len(feas_rows) >= 1 and len(viol_u) >= 1,
+        "no_hole_stress_is_none": no_hole_ok,
+        "pilot_reproducibility_ok": pilot_repro["passed"],
+        "modulus_scaling_1_over_E_ok": modulus_ok,
+        "frozen_test_split_ok": split_ok,
+    }
+    gate3_pass = bool(all(checks.values()) and len(ok_rows) >= 100)
+
+    return {
+        "config_hash": cfg_sha,
+        "mesh_scale": float(mesh_scale),
+        "plan_metadata": dict(plan_meta),
+        "provenance": {
+            "os_values": oses,
+            "ccx_versions": ccx_versions,
+            "config_hashes": hashes,
+        },
+        "counts": {
+            "n_planned": len(rows),
+            "n_ok": len(ok_rows),
+            "n_failed": len(failed_rows),
+            "n_duplicates": n_duplicates,
+            "n_feasible_search": len(feas_rows),
+            "n_violates_u_limit": len(viol_u),
+            "n_violates_sigma_limit": len(viol_s),
+            "n_no_hole_cases": sum(1 for r in ok_rows if float(r["r"]) == 0.0),
+            "mode1_type_counts": mode_counts,
+        },
+        "failed_cases": [
+            {"design_id": r["design_id"], "failure_reason": r.get("failure_reason")}
+            for r in failed_rows
+        ],
+        "ranges_observed": (
+            {
+                "t_mm": [min(r["t_mm"] for r in ok_rows), max(r["t_mm"] for r in ok_rows)],
+                "h_mm": [min(r["h_mm"] for r in ok_rows), max(r["h_mm"] for r in ok_rows)],
+                "r": [min(r["r"] for r in ok_rows), max(r["r"] for r in ok_rows)],
+                "mass_g": [min(r["mass_g"] for r in ok_rows), max(r["mass_g"] for r in ok_rows)],
+                "u_tip_mm": [min(r["u_tip_mm"] for r in ok_rows), max(r["u_tip_mm"] for r in ok_rows)],
+                "sigma_body_MPa": [
+                    min(r["sigma_body_MPa"] for r in ok_rows),
+                    max(r["sigma_body_MPa"] for r in ok_rows),
+                ],
+                "f1_Hz": [min(r["f1_Hz"] for r in ok_rows), max(r["f1_Hz"] for r in ok_rows)],
+                "f2_Hz": [min(r["f2_Hz"] for r in ok_rows), max(r["f2_Hz"] for r in ok_rows)],
+            }
+            if ok_rows
+            else {}
+        ),
+        "timing_s": (
+            {
+                "total_wall_s": sum(wall_times),
+                "total_wall_min": sum(wall_times) / 60.0,
+                "min_wall_s": min(wall_times),
+                "median_wall_s": statistics.median(wall_times),
+                "mean_wall_s": statistics.mean(wall_times),
+                "max_wall_s": max(wall_times),
+                "mean_ccx_solve_s": statistics.mean(solve_times) if solve_times else None,
+            }
+            if wall_times
+            else {}
+        ),
+        "pilot_reproducibility": pilot_repro,
+        "modulus_scaling_spot_check": modulus_check,
+        "split_summary": (
+            {
+                "n_dev": split_info["n_dev"],
+                "n_test": split_info["n_test"],
+                "split_seed": split_info["split_seed"],
+                "dev_feasible_count": split_info["dev_feasible_count"],
+                "test_feasible_count": split_info["test_feasible_count"],
+                "dataset_sha256": split_info["dataset_sha256"],
+            }
+            if split_info
+            else None
+        ),
+        "qa_checks": checks,
+        "gate3_pass": gate3_pass,
+    }
+
+
+def plot_dataset_overview(
+    rows: Sequence[Mapping[str, Any]],
+    split_info: Mapping[str, Any],
+    config: Mapping[str, Any],
+    out_path: str | Path,
+) -> Path | None:
+    """Create a 3-panel Gate 3 dataset diagnostic PNG (dev/test, modal switch, timing)."""
+    try:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return None
+
+    ok_rows = [r for r in rows if r.get("status") == "ok"]
+    if not ok_rows:
+        return None
+
+    u_lim = float(config["limits"]["tip_deflection_mm"])
+    test_set = set(split_info.get("test_ids", ()))
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    fig, axes = plt.subplots(1, 3, figsize=(14.0, 4.3), dpi=160)
+
+    # Panel 1: Mass vs u_tip colored by Dev vs Frozen Test
+    ax0 = axes[0]
+    dev_rows = [r for r in ok_rows if str(r["design_id"]) not in test_set]
+    test_rows = [r for r in ok_rows if str(r["design_id"]) in test_set]
+    ax0.scatter(
+        [r["mass_g"] for r in dev_rows],
+        [r["u_tip_mm"] for r in dev_rows],
+        s=34,
+        alpha=0.80,
+        color="#1d5b82",
+        label=f"Dev ({len(dev_rows)})",
+    )
+    ax0.scatter(
+        [r["mass_g"] for r in test_rows],
+        [r["u_tip_mm"] for r in test_rows],
+        s=52,
+        marker="^",
+        color="#d97706",
+        edgecolor="#17324d",
+        linewidth=0.7,
+        label=f"Frozen Test ({len(test_rows)})",
+    )
+    ax0.axhline(u_lim, color="#c63b2f", linestyle="--", linewidth=1.5, label=f"Limit u = {u_lim:g} mm")
+    ax0.set_title("1. Dataset v1: Mass vs Deflection", fontweight="bold", fontsize=10.5)
+    ax0.set_xlabel("mass_g [g]")
+    ax0.set_ylabel("u_tip_mm [mm]")
+    ax0.grid(True, alpha=0.3)
+    ax0.legend(fontsize=8)
+
+    # Panel 2: f1 vs h_mm colored by mode1_type (vertical vs lateral)
+    ax1 = axes[1]
+    lat = [r for r in ok_rows if r.get("mode1_type") == "lateral"]
+    vert = [r for r in ok_rows if r.get("mode1_type") == "vertical"]
+    if lat:
+        ax1.scatter([r["h_mm"] for r in lat], [r["f1_Hz"] for r in lat], s=36, alpha=0.82, color="#2e7d32", label=f"f1 lateral ({len(lat)})")
+    if vert:
+        ax1.scatter([r["h_mm"] for r in vert], [r["f1_Hz"] for r in vert], s=44, marker="s", color="#6d28d9", label=f"f1 vertical ({len(vert)})")
+    ax1.axhline(60.0, color="#c63b2f", linestyle="--", linewidth=1.3, label="60 Hz limit (20% off 1P)")
+    ax1.set_title("2. Mode 1 Frequency & Vertical↔Lateral Flip", fontweight="bold", fontsize=10.5)
+    ax1.set_xlabel("Outer height h_mm [mm]")
+    ax1.set_ylabel("f1_Hz [Hz]")
+    ax1.grid(True, alpha=0.3)
+    ax1.legend(fontsize=8)
+
+    # Panel 3: Wall-time histogram
+    ax2 = axes[2]
+    wt = [float(r["t_wall_s"]) for r in ok_rows if r.get("t_wall_s") is not None]
+    ax2.hist(wt, bins=16, color="#286487", edgecolor="#ffffff", alpha=0.88)
+    ax2.axvline(statistics.mean(wt), color="#c63b2f", linestyle="--", linewidth=1.5, label=f"Mean {statistics.mean(wt):.1f} s")
+    ax2.axvline(statistics.median(wt), color="#2e7d32", linestyle=":", linewidth=1.6, label=f"Median {statistics.median(wt):.1f} s")
+    ax2.set_title("3. Per-Case Wall Time Distribution", fontweight="bold", fontsize=10.5)
+    ax2.set_xlabel("Wall time [s]")
+    ax2.set_ylabel("Count")
+    ax2.grid(True, axis="y", alpha=0.3)
+    ax2.legend(fontsize=8)
+
+    fig.tight_layout()
+    fig.savefig(out, dpi=160)
+    plt.close(fig)
+    return out
+
+
+def run_main_dataset(
+    *,
+    config_path: str | Path = Path("configs/study.json"),
+    n_total: int = DEFAULT_MAIN_TOTAL,
+    mesh_scale: float | None = None,
+    raw_csv: str | Path = Path("data/raw/main_raw.csv"),
+    clean_csv: str | Path = Path("data/clean/dataset_v1.csv"),
+    split_path: str | Path = Path("data/splits/split_v1.json"),
+    qa_path: str | Path = Path("results/dataset_qa.json"),
+    fig_path: str | Path = Path("results/dataset_v1_overview.png"),
+    pilot_csv: str | Path = Path("results/pilot.csv"),
+    work_dir: str | Path = Path("outputs/main_dataset"),
+    timeout_s: float = 300.0,
+    run_modulus_check: bool = True,
+) -> dict[str, Any]:
+    """Execute the Gate 3 main dataset, QA checks (`u ~ 1/E`), and frozen 20% test split."""
+    cfg = load_config(config_path)
+    cfg_sha = config_hash(cfg)
+    active_scale = float(
+        mesh_scale
+        if mesh_scale is not None
+        else cfg["mesh"].get("frozen_mesh_scale", DEFAULT_PILOT_MESH_SCALE)
+    )
+    plan, plan_meta = build_main_plan(cfg, n_total=n_total)
+
+    print(
+        f"=== Gate 3 Main Dataset ({len(plan)} designs: {plan_meta['n_corners']} corners + "
+        f"{plan_meta['n_pilot_lhs']} pilot LHS + {plan_meta['n_fresh_lhs']} fresh LHS | "
+        f"mesh_scale={active_scale:g} | frozen config {cfg_sha[:8]}...) ===",
+        flush=True,
+    )
+    rows = run_design_batch(
+        plan,
+        cfg,
+        raw_csv=raw_csv,
+        work_dir=work_dir,
+        mesh_scale=active_scale,
+        load_case="LC1",
+        clamp_mode="A",
+        include_modal=True,
+        timeout_s=timeout_s,
+    )
+
+    clean_out = write_clean_csv(clean_csv, rows)
+
+    modulus_report: dict[str, Any] | None = None
+    if run_modulus_check:
+        print("\n[QA] Linear-elastic modulus scaling spot check (u ∝ 1/E, f1 ∝ √E on 2 designs):", flush=True)
+        modulus_report = run_modulus_scaling_spot_check(
+            rows,
+            cfg,
+            work_dir=Path(work_dir) / "qa_modulus_check",
+            mesh_scale=active_scale,
+            timeout_s=timeout_s,
+        )
+
+    split_info = create_frozen_split(
+        rows,
+        cfg,
+        dataset_csv_path=clean_out,
+        split_path=split_path,
+        test_fraction=DEFAULT_TEST_FRACTION,
+    )
+
+    qa_report = build_dataset_qa(
+        rows,
+        plan_meta,
+        cfg,
+        mesh_scale=active_scale,
+        pilot_csv_path=pilot_csv,
+        modulus_check=modulus_report,
+        split_info=split_info,
+    )
+    fig_out = plot_dataset_overview(rows, split_info, cfg, fig_path)
+    qa_report["clean_csv"] = str(clean_out)
+    qa_report["split_file"] = str(split_path)
+    qa_report["overview_figure"] = str(fig_out) if fig_out else None
+
+    qa_file = Path(qa_path)
+    qa_file.parent.mkdir(parents=True, exist_ok=True)
+    qa_file.write_text(json.dumps(qa_report, indent=2) + "\n", encoding="utf-8")
+
+    c = qa_report["counts"]
+    t = qa_report["timing_s"]
+    print("\n=== Gate 3 Main Dataset Summary ===", flush=True)
+    print(f"  Solved OK:          {c['n_ok']}/{c['n_planned']} (failed: {c['n_failed']}, dup: {c['n_duplicates']})", flush=True)
+    print(
+        f"  Feasibility mix:    {c['n_feasible_search']} feasible, "
+        f"{c['n_violates_u_limit']} violate u>2 mm (kept), {c['n_violates_sigma_limit']} violate σ",
+        flush=True,
+    )
+    print(f"  Mode 1 types:       {c['mode1_type_counts']}", flush=True)
+    if t:
+        print(
+            f"  Wall time:          total={t['total_wall_min']:.1f} min "
+            f"(mean={t['mean_wall_s']:.1f} s, median={t['median_wall_s']:.1f} s)",
+            flush=True,
+        )
+    print(f"  Frozen 20% split:   {split_info['n_dev']} dev / {split_info['n_test']} test -> {split_path}", flush=True)
+    print(f"  QA checks:          {qa_report['qa_checks']}", flush=True)
+    print(f"  Gate 3 verdict:     {'PASS' if qa_report['gate3_pass'] else 'REVIEW NEEDED'}", flush=True)
+    return qa_report
 
 
 if __name__ == "__main__":

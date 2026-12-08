@@ -11,11 +11,15 @@ from drone_arm.cli import build_parser
 from drone_arm.config import config_hash, load_config
 from drone_arm.dataset import (
     DatasetError,
+    build_dataset_qa,
+    build_main_plan,
     build_pilot_plan,
     canonicalise_params,
+    create_frozen_split,
     generate_corner_designs,
     make_design_id,
     run_design_batch,
+    run_modulus_scaling_spot_check,
     summarize_pilot,
     write_clean_csv,
 )
@@ -216,8 +220,128 @@ class DatasetUnitTests(unittest.TestCase):
         args = parser.parse_args(["dataset", "--pilot", "--n-lhs", "6", "--mesh-scale", "2.4"])
         self.assertEqual(args.command, "dataset")
         self.assertTrue(args.pilot)
+        self.assertFalse(args.main)
         self.assertEqual(args.n_lhs, 6)
         self.assertAlmostEqual(args.mesh_scale, 2.4)
+
+        args_main = parser.parse_args(["dataset", "--main", "--n-total", "150"])
+        self.assertTrue(args_main.main)
+        self.assertEqual(args_main.n_total, 150)
+
+    def test_build_main_plan_requires_frozen_and_reuses_pilot_ids(self) -> None:
+        unfrozen = dict(self.config)
+        unfrozen["frozen"] = False
+        with self.assertRaisesRegex(DatasetError, "frozen=true"):
+            build_main_plan(unfrozen, n_total=150)
+
+        pilot_plan, _ = build_pilot_plan(self.config, n_lhs=6)
+        main_plan, meta = build_main_plan(self.config, n_total=150)
+        self.assertEqual(len(main_plan), 150)
+        self.assertEqual(meta["n_corners"], 8)
+        self.assertEqual(meta["n_pilot_lhs"], 6)
+        self.assertEqual(meta["n_fresh_lhs"], 136)
+        self.assertEqual(len({r["design_id"] for r in main_plan}), 150)
+        # First 14 design IDs must match the Gate 2 pilot design IDs exactly
+        self.assertEqual(
+            [r["design_id"] for r in main_plan[:14]],
+            [r["design_id"] for r in pilot_plan],
+        )
+        for row in main_plan:
+            validate_geometry(row, self.config)
+
+    def test_frozen_split_modulus_check_and_gate3_qa(self) -> None:
+        main_plan, meta = build_main_plan(self.config, n_total=120)
+        cfg_sha = config_hash(self.config)
+
+        def elastic_runner(params, config, *, run_dir, load_case, clamp_mode, include_modal, mesh_scale, timeout_s):
+            e_ratio = float(config["material"]["youngs_modulus_MPa"]) / 1500.0
+            # Synthetic linear-elastic physics so u ~ 1/E, sigma ~ 1, f1 ~ sqrt(E)
+            u_base = 2.5 if (params["t_mm"] < 2.1 and params["h_mm"] < 21.0) else 0.9
+            return {
+                "status": "ok",
+                "failure_reason": None,
+                "load_case": load_case,
+                "clamp_mode": clamp_mode,
+                "mesh_scale": mesh_scale,
+                "u_tip_mm": u_base / e_ratio,
+                "sigma_body_MPa": 1.3,
+                "sigma_hole_MPa": None if params["r"] == 0.0 else 0.9,
+                "f1_Hz": 40.0 * (e_ratio ** 0.5),
+                "f2_Hz": 52.0 * (e_ratio ** 0.5),
+                "f3_Hz": 340.0 * (e_ratio ** 0.5),
+                "f4_Hz": 410.0 * (e_ratio ** 0.5),
+                "f5_Hz": 500.0 * (e_ratio ** 0.5),
+                "f6_Hz": 640.0 * (e_ratio ** 0.5),
+                "mode1_type": "vertical" if params["h_mm"] < 20.0 else "lateral",
+                "mode_types": ["lateral", "vertical", "lateral", "lateral", "vertical", "vertical"],
+                "mass_g": 70.0,
+                "t_solve_s": 10.0,
+                "n_elements": 22000,
+                "n_nodes": 42000,
+                "os": "TestOS",
+                "ccx_version": "2.23",
+                "config_hash": cfg_sha,
+            }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            rows = run_design_batch(
+                main_plan,
+                self.config,
+                raw_csv=tmp / "main_raw.csv",
+                work_dir=tmp / "work",
+                mesh_scale=2.4,
+                runner=elastic_runner,
+                verbose=False,
+            )
+            clean_csv = write_clean_csv(tmp / "dataset_v1.csv", rows)
+
+            # 1. Modulus scaling 1/E spot check on 2 designs must PASS
+            mod_chk = run_modulus_scaling_spot_check(
+                rows,
+                self.config,
+                work_dir=tmp / "mod_chk",
+                mesh_scale=2.4,
+                runner=elastic_runner,
+                verbose=False,
+            )
+            self.assertTrue(mod_chk["passed"])
+            self.assertEqual(len(mod_chk["cases"]), 2)
+
+            # 2. Frozen 20% test split keeps all corners & pilot_lhs strictly in dev_ids
+            split_path = tmp / "split_v1.json"
+            split = create_frozen_split(
+                rows,
+                self.config,
+                dataset_csv_path=clean_csv,
+                split_path=split_path,
+                test_fraction=0.20,
+            )
+            self.assertEqual(split["n_dev"], 96)
+            self.assertEqual(split["n_test"], 24)
+            self.assertEqual(set(split["dev_ids"]) & set(split["test_ids"]), set())
+            locked_ids = {r["design_id"] for r in rows[:14]}
+            self.assertTrue(locked_ids.issubset(set(split["dev_ids"])))
+            self.assertEqual(locked_ids & set(split["test_ids"]), set())
+
+            # Re-calling with unchanged dataset returns same split; changing dataset refuses overwrite
+            same_split = create_frozen_split(rows, self.config, dataset_csv_path=clean_csv, split_path=split_path)
+            self.assertEqual(same_split["test_ids"], split["test_ids"])
+            clean_csv.write_text(clean_csv.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(DatasetError, "refusing to overwrite"):
+                create_frozen_split(rows, self.config, dataset_csv_path=clean_csv, split_path=split_path)
+
+            # 3. Full Gate 3 QA report must PASS
+            qa = build_dataset_qa(
+                rows,
+                meta,
+                self.config,
+                mesh_scale=2.4,
+                modulus_check=mod_chk,
+                split_info=split,
+            )
+            self.assertTrue(qa["gate3_pass"])
+            self.assertTrue(all(qa["qa_checks"].values()))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,256 @@
+{
+  "config_hash": "6f0e4df8a6587919bcc53a8dec8643f3eb874320a692dbd87e53ca1a98782e08",
+  "mesh_scale": 2.4,
+  "plan_metadata": {
+    "seed": 0,
+    "fresh_lhs_seed": 100,
+    "n_corners": 8,
+    "n_pilot_lhs": 6,
+    "n_fresh_lhs": 136,
+    "n_total": 150,
+    "rejected_raw_corners": [
+      {
+        "t_mm": 3.2,
+        "h_mm": 18.0,
+        "r": 0.7,
+        "reason": "Vertical ligament to inner wall = 1.740 mm < minimum_ligament_mm=2 mm"
+      }
+    ],
+    "pilot_lhs_sampling": {
+      "sampler": "scipy.stats.qmc.LatinHypercube",
+      "seed": 0,
+      "n_requested": 6,
+      "n_rejected_invalid": 3,
+      "n_duplicates": 0,
+      "rejected_examples": [
+        {
+          "t_mm": 1.69,
+          "h_mm": 26.68,
+          "r": 0.1,
+          "reason": "Hole diameter d=2.330 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 2.93,
+          "h_mm": 18.86,
+          "r": 0.17,
+          "reason": "Hole diameter d=2.210 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 2.86,
+          "h_mm": 22.9,
+          "r": 0.08,
+          "reason": "Hole diameter d=1.374 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        }
+      ]
+    },
+    "fresh_lhs_sampling": {
+      "sampler": "scipy.stats.qmc.LatinHypercube",
+      "seed": 100,
+      "n_requested": 136,
+      "n_rejected_invalid": 42,
+      "n_duplicates": 0,
+      "rejected_examples": [
+        {
+          "t_mm": 2.44,
+          "h_mm": 20.84,
+          "r": 0.02,
+          "reason": "Hole diameter d=0.319 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 2.15,
+          "h_mm": 19.5,
+          "r": 0.04,
+          "reason": "Hole diameter d=0.608 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 1.62,
+          "h_mm": 24.5,
+          "r": 0.14,
+          "reason": "Hole diameter d=2.976 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 3.02,
+          "h_mm": 26.37,
+          "r": 0.08,
+          "reason": "Hole diameter d=1.626 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 2.4,
+          "h_mm": 28.82,
+          "r": 0.09,
+          "reason": "Hole diameter d=2.162 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 2.7,
+          "h_mm": 25.17,
+          "r": 0.03,
+          "reason": "Hole diameter d=0.593 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 2.35,
+          "h_mm": 21.06,
+          "r": 0.15,
+          "reason": "Hole diameter d=2.454 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 2.58,
+          "h_mm": 20.99,
+          "r": 0.07,
+          "reason": "Hole diameter d=1.108 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 2.68,
+          "h_mm": 19.45,
+          "r": 0.01,
+          "reason": "Hole diameter d=0.141 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        },
+        {
+          "t_mm": 1.8,
+          "h_mm": 27.65,
+          "r": 0.03,
+          "reason": "Hole diameter d=0.721 mm < minimum_nonzero_hole_diameter_mm=3 mm (use r=0 for no holes)"
+        }
+      ]
+    }
+  },
+  "provenance": {
+    "os_values": [
+      "Darwin arm64"
+    ],
+    "ccx_versions": [
+      "2.23"
+    ],
+    "config_hashes": [
+      "6f0e4df8a6587919bcc53a8dec8643f3eb874320a692dbd87e53ca1a98782e08"
+    ]
+  },
+  "counts": {
+    "n_planned": 150,
+    "n_ok": 150,
+    "n_failed": 0,
+    "n_duplicates": 0,
+    "n_feasible_search": 137,
+    "n_violates_u_limit": 13,
+    "n_violates_sigma_limit": 0,
+    "n_no_hole_cases": 6,
+    "mode1_type_counts": {
+      "vertical": 20,
+      "lateral": 130
+    }
+  },
+  "failed_cases": [],
+  "ranges_observed": {
+    "t_mm": [
+      1.6,
+      3.2
+    ],
+    "h_mm": [
+      18.0,
+      30.0
+    ],
+    "r": [
+      0.0,
+      0.7
+    ],
+    "mass_g": [
+      54.319891479480276,
+      95.61901490747505
+    ],
+    "u_tip_mm": [
+      0.4752467,
+      2.779346
+    ],
+    "sigma_body_MPa": [
+      0.7256275377059533,
+      2.964035003852036
+    ],
+    "f1_Hz": [
+      29.05868,
+      48.39021
+    ],
+    "f2_Hz": [
+      29.96205,
+      69.06817
+    ]
+  },
+  "timing_s": {
+    "total_wall_s": 1981.311698575013,
+    "total_wall_min": 33.02186164291688,
+    "min_wall_s": 5.221084583001357,
+    "median_wall_s": 11.41226595849912,
+    "mean_wall_s": 13.208744657166754,
+    "max_wall_s": 29.297822166001424,
+    "mean_ccx_solve_s": 12.000548919486851
+  },
+  "pilot_reproducibility": {
+    "checked": true,
+    "n_matched": 14,
+    "max_u_rel_diff": 0.0,
+    "passed": true
+  },
+  "modulus_scaling_spot_check": {
+    "scale_factor": 2.0,
+    "tolerance": 0.001,
+    "passed": true,
+    "cases": [
+      {
+        "design_id": "arm_0959990677",
+        "t_mm": 1.6,
+        "h_mm": 18.0,
+        "r": 0.0,
+        "E_base_MPa": 1500.0,
+        "E_scaled_MPa": 3000.0,
+        "u_ratio": 0.49999981495305174,
+        "expected_u_ratio": 0.5,
+        "u_rel_err": 3.7009389652897795e-07,
+        "sigma_ratio": 1.0,
+        "expected_sigma_ratio": 1.0,
+        "sigma_rel_err": 0.0,
+        "f1_ratio": 1.4142131969658722,
+        "expected_f1_ratio": 1.4142135623730951,
+        "f1_rel_err": 2.583819252242596e-07,
+        "passed": true
+      },
+      {
+        "design_id": "arm_9718bce0d4",
+        "t_mm": 3.12,
+        "h_mm": 23.34,
+        "r": 0.49,
+        "E_base_MPa": 1500.0,
+        "E_scaled_MPa": 3000.0,
+        "u_ratio": 0.5000000541675013,
+        "expected_u_ratio": 0.5,
+        "u_rel_err": 1.0833500252438455e-07,
+        "sigma_ratio": 1.0,
+        "expected_sigma_ratio": 1.0,
+        "sigma_rel_err": 0.0,
+        "f1_ratio": 1.4142133102693495,
+        "expected_f1_ratio": 1.4142135623730951,
+        "f1_rel_err": 1.7826426811666058e-07,
+        "passed": true
+      }
+    ]
+  },
+  "split_summary": {
+    "n_dev": 120,
+    "n_test": 30,
+    "split_seed": 42,
+    "dev_feasible_count": 109,
+    "test_feasible_count": 28,
+    "dataset_sha256": "4f33226306662be9f78f90e5dffb3f5f391478cc6d5d6f3acc8ef46e3384aa02"
+  },
+  "qa_checks": {
+    "zero_duplicates": true,
+    "single_machine_solver_and_hash": true,
+    "high_completion_rate_ge_95pct": true,
+    "both_feasible_and_infeasible_present": true,
+    "no_hole_stress_is_none": true,
+    "pilot_reproducibility_ok": true,
+    "modulus_scaling_1_over_E_ok": true,
+    "frozen_test_split_ok": true
+  },
+  "gate3_pass": true,
+  "clean_csv": "data/clean/dataset_v1.csv",
+  "split_file": "data/splits/split_v1.json",
+  "overview_figure": "results/dataset_v1_overview.png"
+}
