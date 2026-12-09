@@ -1,0 +1,125 @@
+{
+  "bundle_version": "bundle_v1",
+  "schema_version": 1,
+  "study_id": "petg_box_arm_v1",
+  "config_hash": "6f0e4df8a6587919bcc53a8dec8643f3eb874320a692dbd87e53ca1a98782e08",
+  "dataset_csv": "data/clean/dataset_v1.csv",
+  "dataset_sha256": "4f33226306662be9f78f90e5dffb3f5f391478cc6d5d6f3acc8ef46e3384aa02",
+  "split_json": "data/splits/split_v1.json",
+  "split_seed": 42,
+  "cv_seed": 42,
+  "model_seed": 42,
+  "n_dev": 120,
+  "n_test": 30,
+  "feature_order": [
+    "t_mm",
+    "h_mm",
+    "r"
+  ],
+  "parameter_domain": {
+    "t_mm": [
+      1.6,
+      3.2
+    ],
+    "h_mm": [
+      18.0,
+      30.0
+    ],
+    "r": [
+      0.0,
+      0.7
+    ]
+  },
+  "units": {
+    "t_mm": "mm",
+    "h_mm": "mm",
+    "r": "dimensionless",
+    "mass_g": "g (deterministic closed-form geometry, never ML-learned)",
+    "u_tip_mm": "mm",
+    "sigma_body_MPa": "MPa",
+    "sigma_hole_MPa": "MPa (None when r == 0)",
+    "f1_Hz": "Hz"
+  },
+  "selected_models": {
+    "u_tip_mm": {
+      "model": "gaussian_process",
+      "target_transform": "log",
+      "cv_rmse": 0.008356287673101181,
+      "cv_q90_abs_err": 0.010177576891887969,
+      "test_rmse": 0.006127666767345851,
+      "test_r2": 0.9998222187691437
+    },
+    "sigma_body_MPa": {
+      "model": "gaussian_process",
+      "target_transform": "none",
+      "cv_rmse": 0.023855211029746234,
+      "cv_q90_abs_err": 0.029273451423585683,
+      "test_rmse": 0.011618597149060203,
+      "test_r2": 0.9988928575029571
+    },
+    "sigma_hole_MPa": {
+      "model": "gaussian_process",
+      "target_transform": "none",
+      "cv_rmse": 0.013001082010801707,
+      "cv_q90_abs_err": 0.01725365852452736,
+      "test_rmse": 0.009566291970155329,
+      "test_r2": 0.9993529614579906
+    },
+    "f1_Hz": {
+      "model": "gaussian_process",
+      "target_transform": "none",
+      "cv_rmse": 0.1687568983665499,
+      "cv_q90_abs_err": 0.20926145398045515,
+      "test_rmse": 0.09732509503779684,
+      "test_r2": 0.9990711874443383
+    }
+  },
+  "gp_coverage_audit": {
+    "u_tip_mm": {
+      "target_transform": "log",
+      "n_dev": 120,
+      "nominal_two_sided_interval": 0.9,
+      "empirical_two_sided_coverage": 0.9083333333333333,
+      "nominal_one_sided_upper": 0.95,
+      "empirical_one_sided_upper_coverage": 0.95,
+      "is_empirically_well_covered": true,
+      "note": "Checked on 5-fold out-of-fold dev predictions per PLAN \u00a78; use max(1.645*gp_std, cv_q90_abs_err) as conservative safety margin if under-covered."
+    },
+    "sigma_body_MPa": {
+      "target_transform": "none",
+      "n_dev": 120,
+      "nominal_two_sided_interval": 0.9,
+      "empirical_two_sided_coverage": 0.9,
+      "nominal_one_sided_upper": 0.95,
+      "empirical_one_sided_upper_coverage": 0.9416666666666667,
+      "is_empirically_well_covered": true,
+      "note": "Checked on 5-fold out-of-fold dev predictions per PLAN \u00a78; use max(1.645*gp_std, cv_q90_abs_err) as conservative safety margin if under-covered."
+    },
+    "sigma_hole_MPa": {
+      "target_transform": "none",
+      "n_dev": 114,
+      "nominal_two_sided_interval": 0.9,
+      "empirical_two_sided_coverage": 0.8859649122807017,
+      "nominal_one_sided_upper": 0.95,
+      "empirical_one_sided_upper_coverage": 0.9473684210526315,
+      "is_empirically_well_covered": true,
+      "note": "Checked on 5-fold out-of-fold dev predictions per PLAN \u00a78; use max(1.645*gp_std, cv_q90_abs_err) as conservative safety margin if under-covered."
+    },
+    "f1_Hz": {
+      "target_transform": "none",
+      "n_dev": 120,
+      "nominal_two_sided_interval": 0.9,
+      "empirical_two_sided_coverage": 0.8583333333333333,
+      "nominal_one_sided_upper": 0.95,
+      "empirical_one_sided_upper_coverage": 0.9333333333333333,
+      "is_empirically_well_covered": true,
+      "note": "Checked on 5-fold out-of-fold dev predictions per PLAN \u00a78; use max(1.645*gp_std, cv_q90_abs_err) as conservative safety margin if under-covered."
+    }
+  },
+  "limitations": [
+    "Valid strictly inside the frozen PETG rectangular domain t in [1.6, 3.2] mm, h in [18, 30] mm, r in [0.0, 0.7] subject to validate_geometry().",
+    "mass_g is computed analytically from geometry (mass.py), never predicted by a statistical model.",
+    "sigma_hole_MPa is undefined (None) at r = 0 (unperforated box) and trained on the 114 dev designs with r > 0.",
+    "Material transfer (\u00a714.2) uses isotropic linear-elastic similitude; f1 scaling is approximate because the 70 g motor-pad mass stays constant."
+  ]
+}

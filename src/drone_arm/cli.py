@@ -1,8 +1,9 @@
-"""Command-line entry point for `drone-arm` (`doctor`, `benchmark`, `dataset`)."""
+"""Command-line entry point for `drone-arm` (`doctor`, `benchmark`, `dataset`, `train`, `predict`)."""
 
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 from typing import Sequence
 
@@ -19,6 +20,7 @@ from .dataset import (
     run_pilot,
 )
 from .doctor import doctor
+from .models import predict_responses, train_and_evaluate_models
 
 
 def _parse_floats(raw: str) -> tuple[float, ...]:
@@ -93,6 +95,38 @@ def build_parser() -> argparse.ArgumentParser:
     ds.add_argument("--mesh-scale", type=float, default=None)
     ds.add_argument("--timeout", type=float, default=300.0)
 
+    tr = commands.add_parser(
+        "train",
+        help="Run Gate 4 5-fold CV across 7 models, evaluate frozen 20%% test split once, and save bundle_v1",
+    )
+    tr.add_argument("--config", type=Path, default=Path("configs/study.json"))
+    tr.add_argument("--materials", type=Path, default=Path("configs/materials.json"))
+    tr.add_argument("--dataset", type=Path, default=Path("data/clean/dataset_v1.csv"))
+    tr.add_argument("--split", type=Path, default=Path("data/splits/split_v1.json"))
+    tr.add_argument("--results-dir", type=Path, default=Path("results"))
+    tr.add_argument("--bundle-dir", type=Path, default=None)
+
+    pr = commands.add_parser(
+        "predict",
+        help="Predict physical-unit responses for one (t, h, r) arm using saved bundle_v1",
+    )
+    pr.add_argument("--t-mm", type=float, required=True, help="Wall thickness t [mm]")
+    pr.add_argument("--h-mm", type=float, required=True, help="Outer height h [mm]")
+    pr.add_argument("--r", type=float, required=True, help="Hole ratio r in [0, 0.7]")
+    pr.add_argument("--bundle", type=Path, default=Path("results/bundle_v1"))
+    pr.add_argument(
+        "--material",
+        type=str,
+        default=None,
+        help="Optional material ID from configs/materials.json (e.g. petg, pa66_gf30, al_6061_t6)",
+    )
+    pr.add_argument(
+        "--load-n",
+        type=float,
+        default=None,
+        help="Optional vertical LC1 thrust force [N] for linear-elastic scaling",
+    )
+
     return parser
 
 
@@ -137,5 +171,24 @@ def main(argv: Sequence[str] | None = None) -> int:
                 timeout_s=args.timeout,
             )
             return 0 if qa["gate3_pass"] else 1
+    if args.command == "train":
+        report = train_and_evaluate_models(
+            config_path=args.config,
+            materials_path=args.materials,
+            dataset_csv=args.dataset,
+            split_json=args.split,
+            results_dir=args.results_dir,
+            bundle_dir=args.bundle_dir,
+        )
+        return 0 if report["gate4_pass"] else 1
+    if args.command == "predict":
+        out = predict_responses(
+            {"t_mm": args.t_mm, "h_mm": args.h_mm, "r": args.r},
+            args.bundle,
+            material=args.material,
+            load=args.load_n,
+        )
+        print(json.dumps(out, indent=2))
+        return 0
     parser.error(f"Unknown command: {args.command}")
     return 2

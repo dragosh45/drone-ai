@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "reference_material_id": "petg",
+  "scaling_note": "Linear-elastic similitude over the frozen PETG surrogate (PLAN section 14.2): u scales by (E_ref / E) * (F / F_ref), stress scales by (F / F_ref) independent of E, structural mass scales by (rho / rho_ref), and f1 scales approximately by sqrt((E / E_ref) / (rho / rho_ref)) because the 70 g motor-pad tip mass remains fixed.",
+  "materials": {
+    "petg": {
+      "id": "petg",
+      "name": "Prusament PETG (FDM prototype, dataset baseline)",
+      "process": "FDM/FFF (horizontal layer orientation)",
+      "youngs_modulus_MPa": 1500.0,
+      "poisson_ratio": 0.38,
+      "density_g_cm3": 1.27,
+      "yield_or_strength_MPa": 47.0,
+      "safety_factor": 2.0,
+      "allowable_stress_MPa": 23.5,
+      "is_reference": true,
+      "source": "Prusament PETG Technical Data Sheet v1.1 (2022-02-16, horizontal printed specimens)",
+      "limitation": "Isotropic linear-elastic idealisation; interlayer Z-adhesion (18 MPa) and softening near 80 C are documented limits."
+    },
+    "pla": {
+      "id": "pla",
+      "name": "Prusament PLA (rigid FDM prototype comparison)",
+      "process": "FDM/FFF (horizontal layer orientation)",
+      "youngs_modulus_MPa": 2300.0,
+      "poisson_ratio": 0.36,
+      "density_g_cm3": 1.24,
+      "yield_or_strength_MPa": 57.0,
+      "safety_factor": 2.0,
+      "allowable_stress_MPa": 28.5,
+      "is_reference": false,
+      "source": "Prusament PLA Technical Data Sheet (2021, horizontal printed specimens)",
+      "limitation": "Brittle fracture mode and lower glass-transition temperature (~55-60 C) near warm motors."
+    },
+    "pa66_gf30": {
+      "id": "pa66_gf30",
+      "name": "PA66-GF30 conditioned (injection-moulded F450 series plastic)",
+      "process": "Injection moulding (conditioned 23 C / 50% RH)",
+      "youngs_modulus_MPa": 6200.0,
+      "poisson_ratio": 0.36,
+      "density_g_cm3": 1.36,
+      "yield_or_strength_MPa": 110.0,
+      "safety_factor": 2.0,
+      "allowable_stress_MPa": 55.0,
+      "is_reference": false,
+      "source": "BASF Ultramid A3WG6 (PA66-GF30) ISO 10350 conditioned datasheet (6.2 GPa conditioned vs ~9.5 GPa dry)",
+      "limitation": "Short-fibre orientation in moulded ribs causes mild anisotropy; surrogate domain min wall 1.6 mm is an FDM rule."
+    },
+    "al_6061_t6": {
+      "id": "al_6061_t6",
+      "name": "Aluminium 6061-T6 (extruded box tube / CNC reference)",
+      "process": "Extrusion / CNC machining",
+      "youngs_modulus_MPa": 68900.0,
+      "poisson_ratio": 0.33,
+      "density_g_cm3": 2.70,
+      "yield_or_strength_MPa": 276.0,
+      "safety_factor": 2.0,
+      "allowable_stress_MPa": 138.0,
+      "is_reference": false,
+      "source": "ASM / MatWeb Aluminium 6061-T6 datasheet (E = 68.9 GPa, sigma_y = 276 MPa, rho = 2.70 g/cm^3); tutorial Ch. 10 alloy family",
+      "limitation": "Deflection stops binding on this domain; optimum sits on the 1.6 mm FDM lower wall bound rather than an extruded-metal gauge."
+    },
+    "cf_quasi_isotropic": {
+      "id": "cf_quasi_isotropic",
+      "name": "Carbon-fibre/epoxy quasi-isotropic laminate [0/+-45/90]s",
+      "process": "Roll-wrapped / pultruded composite tube",
+      "youngs_modulus_MPa": 60000.0,
+      "poisson_ratio": 0.30,
+      "density_g_cm3": 1.58,
+      "yield_or_strength_MPa": 600.0,
+      "safety_factor": 3.0,
+      "allowable_stress_MPa": 200.0,
+      "is_reference": false,
+      "source": "T300/epoxy quasi-isotropic laminate effective modulus reference (MIL-HDBK-17-2F / Daniel & Ishai)",
+      "limitation": "Anisotropic composite approximated by effective axial modulus; open-hole bearing and delamination are not modelled."
+    }
+  }
+}
