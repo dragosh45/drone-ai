@@ -1,4 +1,4 @@
-"""Command-line entry point for `drone-arm` (`doctor`, `benchmark`, `dataset`, `train`, `predict`)."""
+"""Command-line entry point for `drone-arm` (`doctor`, `benchmark`, `dataset`, `train`, `predict`, `optimize`, `verify`)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from .benchmark import (
     DEFAULT_TUBE_SIZES_MM,
     run_gate1_benchmark,
 )
+from .config import load_config
 from .dataset import (
     DEFAULT_MAIN_TOTAL,
     DEFAULT_PILOT_LHS_COUNT,
@@ -21,6 +22,7 @@ from .dataset import (
 )
 from .doctor import doctor
 from .models import predict_responses, train_and_evaluate_models
+from .optimize import run_gate5_pipeline, verify_candidate
 
 
 def _parse_floats(raw: str) -> tuple[float, ...]:
@@ -127,6 +129,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional vertical LC1 thrust force [N] for linear-elastic scaling",
     )
 
+    opt = commands.add_parser(
+        "optimize",
+        help="Run Gate 5 21^3 grid + SciPy DE search, CalculiX verification, 3-route comparison, and sensitivity",
+    )
+    opt.add_argument("--config", type=Path, default=Path("configs/study.json"))
+    opt.add_argument("--bundle", type=Path, default=Path("results/bundle_v1"))
+    opt.add_argument("--dataset", type=Path, default=Path("data/clean/dataset_v1.csv"))
+    opt.add_argument("--results-dir", type=Path, default=Path("results"))
+    opt.add_argument("--work-dir", type=Path, default=Path("outputs/gate5"))
+    opt.add_argument("--skip-direct-grid", action="store_true")
+    opt.add_argument("--skip-sensitivity", action="store_true")
+    opt.add_argument("--skip-scenarios", action="store_true")
+    opt.add_argument("--timeout", type=float, default=300.0)
+
+    vf = commands.add_parser(
+        "verify",
+        help="Regenerate CAD and run CalculiX 3D FE verification for one (t, h, r) candidate",
+    )
+    vf.add_argument("--t-mm", type=float, required=True, help="Wall thickness t [mm]")
+    vf.add_argument("--h-mm", type=float, required=True, help="Outer height h [mm]")
+    vf.add_argument("--r", type=float, required=True, help="Hole ratio r in [0, 0.7]")
+    vf.add_argument("--config", type=Path, default=Path("configs/study.json"))
+    vf.add_argument("--bundle", type=Path, default=Path("results/bundle_v1"))
+    vf.add_argument("--work-dir", type=Path, default=Path("outputs/gate5_verify"))
+    vf.add_argument("--material", type=str, default=None)
+    vf.add_argument("--load-n", type=float, default=None)
+    vf.add_argument("--load-case", type=str, default="LC1", choices=["LC1", "LC2", "LC3"])
+    vf.add_argument("--clamp-mode", type=str, default="A", choices=["A", "B"])
+    vf.add_argument("--timeout", type=float, default=300.0)
+
     return parser
 
 
@@ -190,5 +222,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(json.dumps(out, indent=2))
         return 0
+    if args.command == "optimize":
+        rep = run_gate5_pipeline(
+            config_path=args.config,
+            bundle_path=args.bundle,
+            dataset_csv=args.dataset,
+            results_dir=args.results_dir,
+            work_dir=args.work_dir,
+            skip_direct_grid=args.skip_direct_grid,
+            skip_sensitivity=args.skip_sensitivity,
+            skip_scenarios=args.skip_scenarios,
+            timeout_s=args.timeout,
+        )
+        return 0 if rep["gate5_pass"] else 1
+    if args.command == "verify":
+        cfg = load_config(args.config)
+        ver = verify_candidate(
+            {"t_mm": args.t_mm, "h_mm": args.h_mm, "r": args.r},
+            cfg,
+            bundle=args.bundle if args.bundle.exists() else None,
+            work_dir=args.work_dir,
+            material=args.material,
+            load_force_z_N=args.load_n,
+            load_case=args.load_case,
+            clamp_mode=args.clamp_mode,
+            timeout_s=args.timeout,
+        )
+        print(json.dumps(ver, indent=2))
+        return 0 if ver.get("fe_pass") else 1
     parser.error(f"Unknown command: {args.command}")
     return 2

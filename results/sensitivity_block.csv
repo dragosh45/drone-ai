@@ -1,0 +1,15 @@
+group,arm_label,design_id,t_mm,h_mm,r,material_id,load_case,clamp_mode,mass_g,u_pred_mm,u_fe_mm,delta_u_vs_ref_pct,sigma_body_fe_MPa,sigma_hole_fe_MPa,f1_pred_Hz,f1_fe_Hz,mode1_type,limits_hold,modal_passed,note
+reference_LC1_ClampA,baseline,arm_d2ae811b7b,2.5,25.0,0.4,petg,LC1,A,75.521,0.8888,0.8883,0.0,1.0899,0.6686,40.405,40.407,lateral,True,True,passes the assessed modal checks
+lateral_load_LC2_5N,baseline,arm_d2ae811b7b,2.5,25.0,0.4,petg,LC2,A,75.521,,0.9977,,2.2362,2.2362,,40.407,lateral,True,True,LC2 within deflection<=2.0 mm & stress<=23.5 MPa: True
+motor_torque_LC3_13Nmm,baseline,arm_d2ae811b7b,2.5,25.0,0.4,petg,LC3,A,75.521,,0.0183,,0.0335,0.0335,,40.407,lateral,True,True,LC3 within deflection<=2.0 mm & stress<=23.5 MPa: True
+bolt_only_ClampB,baseline,arm_d2ae811b7b,2.5,25.0,0.4,petg,LC1,B,75.521,,0.8846,-0.42,1.0714,0.669,,40.797,lateral,True,True,"Clamp B vs A: u changed by -0.42%, f1=40.80 Hz"
+reference_LC1_ClampA,best_finalist,arm_b6beb2d717,1.6,20.78,0.7,petg,LC1,A,55.875,1.9784,1.985,0.0,2.5656,2.5656,29.863,29.745,lateral,True,True,passes the assessed modal checks
+lateral_load_LC2_5N,best_finalist,arm_b6beb2d717,1.6,20.78,0.7,petg,LC2,A,55.875,,1.9516,,4.914,4.914,,29.745,lateral,True,True,LC2 within deflection<=2.0 mm & stress<=23.5 MPa: True
+motor_torque_LC3_13Nmm,best_finalist,arm_b6beb2d717,1.6,20.78,0.7,petg,LC3,A,55.875,,0.0361,,0.0735,0.0735,,29.745,lateral,True,True,LC3 within deflection<=2.0 mm & stress<=23.5 MPa: True
+bolt_only_ClampB,best_finalist,arm_b6beb2d717,1.6,20.78,0.7,petg,LC1,B,55.875,,1.9694,-0.79,2.5658,2.5658,,29.954,lateral,True,True,"Clamp B vs A: u changed by -0.79%, f1=29.95 Hz"
+reference_LC1_ClampA,second_finalist,arm_f327e857e9,1.6,20.79,0.61,petg,LC1,A,56.346,1.9465,1.949,0.0,2.17,2.1079,30.929,30.977,lateral,True,True,passes the assessed modal checks
+lateral_load_LC2_5N,second_finalist,arm_f327e857e9,1.6,20.79,0.61,petg,LC2,A,56.346,,1.7944,,4.3801,4.3801,,30.977,lateral,True,True,LC2 within deflection<=2.0 mm & stress<=23.5 MPa: True
+motor_torque_LC3_13Nmm,second_finalist,arm_f327e857e9,1.6,20.79,0.61,petg,LC3,A,56.346,,0.0331,,0.066,0.066,,30.977,lateral,True,True,LC3 within deflection<=2.0 mm & stress<=23.5 MPa: True
+bolt_only_ClampB,second_finalist,arm_f327e857e9,1.6,20.79,0.61,petg,LC1,B,56.346,,1.9334,-0.8,2.1704,2.1081,,31.214,lateral,True,True,"Clamp B vs A: u changed by -0.80%, f1=31.21 Hz"
+second_material_PLA_2300MPa,baseline,arm_d2ae811b7b,2.5,25.0,0.4,pla,LC1,A,73.737,0.5797,0.5797,-34.74,1.0885,0.6677,50.634,50.08,lateral,True,True,"Similitude u_pred=0.5797 vs u_FE=0.5797 mm (-0.00%), f1_pred=50.63 vs f1_FE=50.08 Hz (+1.10%)"
+second_material_PLA_2300MPa,best_finalist,arm_b6beb2d717,1.6,20.78,0.7,pla,LC1,A,54.555,1.2903,1.2953,-34.74,2.5659,2.5659,37.423,36.853,lateral,True,True,"Similitude u_pred=1.2903 vs u_FE=1.2953 mm (-0.39%), f1_pred=37.42 vs f1_FE=36.85 Hz (+1.55%)"
