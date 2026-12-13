@@ -1,0 +1,128 @@
+{
+  "gate": "Gate 6",
+  "units": "mm",
+  "config_hash": "6f0e4df8a6587919bcc53a8dec8643f3eb874320a692dbd87e53ca1a98782e08",
+  "source_search_json": "results/search_v1.json",
+  "exports": {
+    "baseline_arm": {
+      "role": "baseline",
+      "design_id": "arm_d2ae811b7b",
+      "params": {
+        "t_mm": 2.5,
+        "h_mm": 25.0,
+        "r": 0.4
+      },
+      "hole_diameter_mm": 8.0,
+      "mass_g": 75.5209,
+      "arm_volume_mm3": 59465.253,
+      "cad_vs_analytical_rel_diff": 2.4471291095430595e-16,
+      "fe_verified": {
+        "u_fe_mm": 0.8882844,
+        "sigma_body_fe_MPa": 1.0898956620954139,
+        "sigma_hole_fe_MPa": 0.6686498820465319,
+        "f1_fe_Hz": 40.40652,
+        "mode1_type": "lateral",
+        "fe_pass": true
+      },
+      "fdm_estimate": {
+        "is_fdm_printable": true,
+        "structural_volume_mm3": 59465.253270122965,
+        "part_mass_g": 75.52087165305616,
+        "estimated_print_time_min": 321.7,
+        "estimated_print_time_h": 5.36,
+        "estimated_filament_g": 80.05,
+        "estimated_filament_cost_eur": 2.4,
+        "profile_note": "Prusa i3 MK3 0.4mm nozzle, 0.20mm QUALITY, 100% infill (Q_eff=3.20 mm^3/s + 12 min warmup)"
+      },
+      "printability": {
+        "envelope_mm": {
+          "length_x": 242.5,
+          "width_y": 25.0,
+          "height_z": 32.0
+        },
+        "prusa_mk3_bed_mm": [
+          250.0,
+          210.0,
+          210.0
+        ],
+        "fits_mk3_flat_on_side_wall": true,
+        "recommended_orientation": "Flat on side wall along X (layer planes parallel to bending axis)",
+        "wall_thickness_ok": true,
+        "min_ligament_mm": 6.0,
+        "ligament_ok": true
+      },
+      "files": {
+        "step": {
+          "path": "results/export/baseline_arm.step",
+          "bytes": 107916,
+          "sha256": "442eea1fe19207c8c6dfcfb74ee9b918ee0ac18721b3364270a65e6f0a53affe"
+        },
+        "stl": {
+          "path": "results/export/baseline_arm.stl",
+          "bytes": 307684,
+          "sha256": "1b72dc3d304b6ae0fa46b2f5b9e7cc39aa3eab61f0a4f257c0ff5a5b4a394fd0"
+        }
+      }
+    },
+    "optimized_arm": {
+      "role": "best_fe_verified",
+      "design_id": "arm_b6beb2d717",
+      "params": {
+        "t_mm": 1.6,
+        "h_mm": 20.78,
+        "r": 0.7
+      },
+      "hole_diameter_mm": 12.306,
+      "mass_g": 55.8751,
+      "arm_volume_mm3": 43996.146,
+      "cad_vs_analytical_rel_diff": 6.61508638068158e-16,
+      "fe_verified": {
+        "u_fe_mm": 1.985002,
+        "sigma_body_fe_MPa": 2.5655762944362386,
+        "sigma_hole_fe_MPa": 2.5655762944362386,
+        "f1_fe_Hz": 29.74485,
+        "mode1_type": "lateral",
+        "fe_pass": true
+      },
+      "fdm_estimate": {
+        "is_fdm_printable": true,
+        "structural_volume_mm3": 43996.14575212095,
+        "part_mass_g": 55.87510510519361,
+        "estimated_print_time_min": 241.1,
+        "estimated_print_time_h": 4.02,
+        "estimated_filament_g": 59.23,
+        "estimated_filament_cost_eur": 1.78,
+        "profile_note": "Prusa i3 MK3 0.4mm nozzle, 0.20mm QUALITY, 100% infill (Q_eff=3.20 mm^3/s + 12 min warmup)"
+      },
+      "printability": {
+        "envelope_mm": {
+          "length_x": 242.5,
+          "width_y": 25.0,
+          "height_z": 32.0
+        },
+        "prusa_mk3_bed_mm": [
+          250.0,
+          210.0,
+          210.0
+        ],
+        "fits_mk3_flat_on_side_wall": true,
+        "recommended_orientation": "Flat on side wall along X (layer planes parallel to bending axis)",
+        "wall_thickness_ok": true,
+        "min_ligament_mm": 2.637,
+        "ligament_ok": true
+      },
+      "files": {
+        "step": {
+          "path": "results/export/optimized_arm.step",
+          "bytes": 108179,
+          "sha256": "037f6e7d6c3f885ec433c098a5335dfdf4ff76cc89abd74a65b09cb9e0e89a28"
+        },
+        "stl": {
+          "path": "results/export/optimized_arm.stl",
+          "bytes": 307684,
+          "sha256": "0c74f07ddf7af5f2b940e99ad4d7e37fc09765b5822e4704274e064a9a89ea74"
+        }
+      }
+    }
+  }
+}

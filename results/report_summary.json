@@ -1,0 +1,284 @@
+{
+  "gate": "Gate 6",
+  "config_hash": "6f0e4df8a6587919bcc53a8dec8643f3eb874320a692dbd87e53ca1a98782e08",
+  "dataset_sha256": "4f33226306662be9f78f90e5dffb3f5f391478cc6d5d6f3acc8ef46e3384aa02",
+  "provenance_checks": {
+    "config_hash_matches_dataset": true,
+    "config_hash_matches_models": true,
+    "config_hash_matches_search": true,
+    "dataset_sha256_matches_split": true,
+    "dataset_sha256_matches_models": true,
+    "winner_id_matches_verification_csv": true,
+    "baseline_id_matches_verification_csv": true,
+    "exports_present_and_matching": true
+  },
+  "all_provenance_ok": true,
+  "gates_passed": {
+    "gate1_benchmark": true,
+    "gate2_pilot": true,
+    "gate3_dataset": true,
+    "gate4_models": true,
+    "gate5_optimize": true
+  },
+  "headline": {
+    "baseline_design_id": "arm_d2ae811b7b",
+    "baseline_params": {
+      "t_mm": 2.5,
+      "h_mm": 25.0,
+      "r": 0.4
+    },
+    "baseline_mass_g": 75.521,
+    "baseline_u_fe_mm": 0.8883,
+    "baseline_f1_fe_Hz": 40.41,
+    "optimized_design_id": "arm_b6beb2d717",
+    "optimized_params": {
+      "t_mm": 1.6,
+      "h_mm": 20.78,
+      "r": 0.7
+    },
+    "optimized_mass_g": 55.875,
+    "optimized_u_pred_mm": 1.9784,
+    "optimized_u_upper_mm": 1.999,
+    "optimized_u_fe_mm": 1.985,
+    "optimized_u_discrepancy_pct": -0.33,
+    "optimized_sigma_body_fe_MPa": 2.566,
+    "optimized_f1_fe_Hz": 29.74,
+    "mass_reduction_pct": 26.01,
+    "mass_saved_per_arm_g": 19.65,
+    "mass_saved_4_arms_g": 78.58,
+    "print_time_saved_per_arm_min": 80.6
+  },
+  "section_10_18_time_table": {
+    "level1_1d": {
+      "initial_fe_runs": 300,
+      "total_fe_time_s": 0.011848,
+      "mean_single_fe_time_ms": 0.039492,
+      "ml_training_and_cv_time_s": 2.561679,
+      "candidates_evaluated_by_ml": 10000,
+      "ml_prediction_time_s": 0.02191,
+      "final_fe_verifications": 10,
+      "final_fe_verification_time_s": 0.00063,
+      "test_mae_mm": 0.001458,
+      "test_rmse_mm": 0.002195,
+      "test_r2": 0.976413,
+      "mass_reduction_percent": 25.7293,
+      "pedagogical_conclusion": "In Level I (1D analytical/beam FE), solving 300 FE runs takes only a few milliseconds, whereas GridSearchCV training takes longer than the FE runs themselves. This proves Prof. Vladu's section 10.8 conclusion: ML brings no speed advantage for simple 1D beams, which directly motivates moving to 3D solid FEA (CalculiX) in Level II where each simulation costs seconds/minutes."
+    },
+    "level2_3d": {
+      "initial_fe_runs": 150,
+      "total_fe_time_s": 1981.31,
+      "total_fe_time_min": 33.02,
+      "mean_single_fe_time_s": 13.21,
+      "ml_training_and_cv_time_s": 54.39,
+      "candidates_evaluated_by_ml": 11583,
+      "ml_prediction_per_design_ms": 0.0336,
+      "speedup_factor_vs_fe": 393492.0,
+      "surrogate_search_wall_time_s": 6.94,
+      "final_fe_verifications": 4,
+      "final_fe_verification_time_s": 127.34,
+      "total_surrogate_route_time_s": 2169.99,
+      "total_surrogate_route_time_min": 36.17,
+      "equivalent_direct_fe_hours_for_11583_candidates": 42.5,
+      "single_eval_break_even_designs": 155,
+      "direct_27_grid_wall_time_s": 493.8,
+      "per_redesign_surrogate_plus_1fe_s": 37.08,
+      "multi_scenario_break_even_vs_27_grid": 5,
+      "test_mae_u_mm": 0.0047,
+      "test_rmse_u_mm": 0.0061,
+      "test_r2_u": 0.99982,
+      "mass_reduction_pct": 26.01
+    }
+  },
+  "deliverables_10_19": [
+    {
+      "id": 1,
+      "requirement": "Parametric 3D CAD model of the drone arm (STEP/STL in mm)",
+      "artifact": "src/drone_arm/geometry.py, results/export/{baseline,optimized}_arm.{step,stl}",
+      "verified": true
+    },
+    {
+      "id": 2,
+      "requirement": "3D static (+ modal) FEA model & convergence benchmark",
+      "artifact": "src/drone_arm/fea.py, results/benchmark_tube.json, results/baseline_arm.json",
+      "verified": true
+    },
+    {
+      "id": 3,
+      "requirement": "Simulation dataset table with QA & frozen split",
+      "artifact": "data/clean/dataset_v1.csv (150/150 OK), data/splits/split_v1.json, results/dataset_qa.json",
+      "verified": true
+    },
+    {
+      "id": 4,
+      "requirement": "Python ML surrogate & optimization codebase",
+      "artifact": "src/drone_arm/{models,optimize,reporting,cli}.py, tests/test_*.py",
+      "verified": true
+    },
+    {
+      "id": 5,
+      "requirement": "Test metrics (MAE, RMSE, R\u00b2, decision error) & FEM-vs-ML parity plot",
+      "artifact": "results/models_cv.csv, results/models_test.json, results/parity_test.png",
+      "verified": true
+    },
+    {
+      "id": 6,
+      "requirement": "Candidate designs from surrogate exploration (21^3 grid + DE)",
+      "artifact": "results/search_v1.json, results/search_grid_v1.png",
+      "verified": true
+    },
+    {
+      "id": 7,
+      "requirement": "Direct 3D FEA verification of selected finalist(s) & baseline",
+      "artifact": "results/verification_v1.csv (3/3 finalists PASS on Round 1)",
+      "verified": true
+    },
+    {
+      "id": 8,
+      "requirement": "Initial-vs-final comparison, 3-route benchmark & \u00a710.18 time table",
+      "artifact": "results/comparison_routes.csv, results/report_summary.json, results/report_tables.md",
+      "verified": true
+    },
+    {
+      "id": 9,
+      "requirement": "Technical report (A4 PDF), short defence deck (12-14 slides) & CLI demo",
+      "artifact": "docs/deliverables/technical_report_aimla.pdf, docs/deliverables/defence_presentation_aimla.pdf, drone_arm demo",
+      "verified": true
+    }
+  ],
+  "counts": {
+    "cv_rows": 31,
+    "verification_rows": 4,
+    "route_rows": 3,
+    "sensitivity_rows": 14,
+    "scenario_rows": 5,
+    "materials": 5
+  },
+  "export_manifest": {
+    "gate": "Gate 6",
+    "units": "mm",
+    "config_hash": "6f0e4df8a6587919bcc53a8dec8643f3eb874320a692dbd87e53ca1a98782e08",
+    "source_search_json": "results/search_v1.json",
+    "exports": {
+      "baseline_arm": {
+        "role": "baseline",
+        "design_id": "arm_d2ae811b7b",
+        "params": {
+          "t_mm": 2.5,
+          "h_mm": 25.0,
+          "r": 0.4
+        },
+        "hole_diameter_mm": 8.0,
+        "mass_g": 75.5209,
+        "arm_volume_mm3": 59465.253,
+        "cad_vs_analytical_rel_diff": 2.4471291095430595e-16,
+        "fe_verified": {
+          "u_fe_mm": 0.8882844,
+          "sigma_body_fe_MPa": 1.0898956620954139,
+          "sigma_hole_fe_MPa": 0.6686498820465319,
+          "f1_fe_Hz": 40.40652,
+          "mode1_type": "lateral",
+          "fe_pass": true
+        },
+        "fdm_estimate": {
+          "is_fdm_printable": true,
+          "structural_volume_mm3": 59465.253270122965,
+          "part_mass_g": 75.52087165305616,
+          "estimated_print_time_min": 321.7,
+          "estimated_print_time_h": 5.36,
+          "estimated_filament_g": 80.05,
+          "estimated_filament_cost_eur": 2.4,
+          "profile_note": "Prusa i3 MK3 0.4mm nozzle, 0.20mm QUALITY, 100% infill (Q_eff=3.20 mm^3/s + 12 min warmup)"
+        },
+        "printability": {
+          "envelope_mm": {
+            "length_x": 242.5,
+            "width_y": 25.0,
+            "height_z": 32.0
+          },
+          "prusa_mk3_bed_mm": [
+            250.0,
+            210.0,
+            210.0
+          ],
+          "fits_mk3_flat_on_side_wall": true,
+          "recommended_orientation": "Flat on side wall along X (layer planes parallel to bending axis)",
+          "wall_thickness_ok": true,
+          "min_ligament_mm": 6.0,
+          "ligament_ok": true
+        },
+        "files": {
+          "step": {
+            "path": "results/export/baseline_arm.step",
+            "bytes": 107916,
+            "sha256": "442eea1fe19207c8c6dfcfb74ee9b918ee0ac18721b3364270a65e6f0a53affe"
+          },
+          "stl": {
+            "path": "results/export/baseline_arm.stl",
+            "bytes": 307684,
+            "sha256": "1b72dc3d304b6ae0fa46b2f5b9e7cc39aa3eab61f0a4f257c0ff5a5b4a394fd0"
+          }
+        }
+      },
+      "optimized_arm": {
+        "role": "best_fe_verified",
+        "design_id": "arm_b6beb2d717",
+        "params": {
+          "t_mm": 1.6,
+          "h_mm": 20.78,
+          "r": 0.7
+        },
+        "hole_diameter_mm": 12.306,
+        "mass_g": 55.8751,
+        "arm_volume_mm3": 43996.146,
+        "cad_vs_analytical_rel_diff": 6.61508638068158e-16,
+        "fe_verified": {
+          "u_fe_mm": 1.985002,
+          "sigma_body_fe_MPa": 2.5655762944362386,
+          "sigma_hole_fe_MPa": 2.5655762944362386,
+          "f1_fe_Hz": 29.74485,
+          "mode1_type": "lateral",
+          "fe_pass": true
+        },
+        "fdm_estimate": {
+          "is_fdm_printable": true,
+          "structural_volume_mm3": 43996.14575212095,
+          "part_mass_g": 55.87510510519361,
+          "estimated_print_time_min": 241.1,
+          "estimated_print_time_h": 4.02,
+          "estimated_filament_g": 59.23,
+          "estimated_filament_cost_eur": 1.78,
+          "profile_note": "Prusa i3 MK3 0.4mm nozzle, 0.20mm QUALITY, 100% infill (Q_eff=3.20 mm^3/s + 12 min warmup)"
+        },
+        "printability": {
+          "envelope_mm": {
+            "length_x": 242.5,
+            "width_y": 25.0,
+            "height_z": 32.0
+          },
+          "prusa_mk3_bed_mm": [
+            250.0,
+            210.0,
+            210.0
+          ],
+          "fits_mk3_flat_on_side_wall": true,
+          "recommended_orientation": "Flat on side wall along X (layer planes parallel to bending axis)",
+          "wall_thickness_ok": true,
+          "min_ligament_mm": 2.637,
+          "ligament_ok": true
+        },
+        "files": {
+          "step": {
+            "path": "results/export/optimized_arm.step",
+            "bytes": 108179,
+            "sha256": "037f6e7d6c3f885ec433c098a5335dfdf4ff76cc89abd74a65b09cb9e0e89a28"
+          },
+          "stl": {
+            "path": "results/export/optimized_arm.stl",
+            "bytes": 307684,
+            "sha256": "0c74f07ddf7af5f2b940e99ad4d7e37fc09765b5822e4704274e064a9a89ea74"
+          }
+        }
+      }
+    }
+  }
+}

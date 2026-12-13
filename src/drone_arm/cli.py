@@ -1,4 +1,4 @@
-"""Command-line entry point for `drone-arm` (`doctor`, `benchmark`, `dataset`, `train`, `predict`, `optimize`, `verify`)."""
+"""Command-line entry point for `drone-arm` (`doctor`, `benchmark`, `dataset`, `train`, `predict`, `optimize`, `verify`, `export`, `report`, `demo`)."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from .dataset import (
 from .doctor import doctor
 from .models import predict_responses, train_and_evaluate_models
 from .optimize import run_gate5_pipeline, verify_candidate
+from .reporting import build_report_summary, export_final_geometries, run_cli_demo
 
 
 def _parse_floats(raw: str) -> tuple[float, ...]:
@@ -159,6 +160,36 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--clamp-mode", type=str, default="A", choices=["A", "B"])
     vf.add_argument("--timeout", type=float, default=300.0)
 
+    ex = commands.add_parser(
+        "export",
+        help="Export final baseline and optimized STEP/STL CAD files in mm plus manifest",
+    )
+    ex.add_argument("--config", type=Path, default=Path("configs/study.json"))
+    ex.add_argument("--search-json", type=Path, default=Path("results/search_v1.json"))
+    ex.add_argument("--export-dir", type=Path, default=Path("results/export"))
+
+    rp = commands.add_parser(
+        "report",
+        help="Generate Gate 6 provenance audit, section 10.18 time table, and Markdown report tables",
+    )
+    rp.add_argument("--config", type=Path, default=Path("configs/study.json"))
+    rp.add_argument("--results-dir", type=Path, default=Path("results"))
+    rp.add_argument("--dataset", type=Path, default=Path("data/clean/dataset_v1.csv"))
+    rp.add_argument("--split", type=Path, default=Path("data/splits/split_v1.json"))
+    rp.add_argument("--materials", type=Path, default=Path("configs/materials.json"))
+
+    dm = commands.add_parser(
+        "demo",
+        help="Run the concise live defence demo (predict -> material transfer -> DE redesign -> verify)",
+    )
+    dm.add_argument("--config", type=Path, default=Path("configs/study.json"))
+    dm.add_argument("--bundle", type=Path, default=Path("results/bundle_v1"))
+    dm.add_argument("--export-dir", type=Path, default=Path("results/export"))
+    dm.add_argument("--load-n", type=float, default=8.6, help="Redesign vertical LC1 load [N], default 8.6 N (+250 g AI payload)")
+    dm.add_argument("--material", type=str, default="petg", help="Material ID for live redesign, default petg")
+    dm.add_argument("--live-fe", action="store_true", help="Also execute live 3D CalculiX FE verification on the redesigned arm")
+    dm.add_argument("--work-dir", type=Path, default=Path("outputs/gate6_demo"))
+
     return parser
 
 
@@ -250,5 +281,40 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(json.dumps(ver, indent=2))
         return 0 if ver.get("fe_pass") else 1
+    if args.command == "export":
+        manifest = export_final_geometries(
+            config_path=args.config,
+            search_json=args.search_json,
+            export_dir=args.export_dir,
+        )
+        print(json.dumps(manifest, indent=2))
+        return 0
+    if args.command == "report":
+        summary = build_report_summary(
+            config_path=args.config,
+            results_dir=args.results_dir,
+            dataset_csv=args.dataset,
+            split_json=args.split,
+            materials_path=args.materials,
+            write_outputs=True,
+        )
+        print(
+            f"Gate 6 report summary written | provenance_ok={summary['all_provenance_ok']} | "
+            f"best={summary['headline']['optimized_mass_g']:.2f} g (-{summary['headline']['mass_reduction_pct']:.2f}%)"
+        )
+        return 0 if summary["all_provenance_ok"] else 1
+    if args.command == "demo":
+        res = run_cli_demo(
+            config_path=args.config,
+            bundle_path=args.bundle,
+            export_dir=args.export_dir,
+            redesign_load_N=args.load_n,
+            redesign_material=args.material,
+            run_live_fe=args.live_fe,
+            work_dir=args.work_dir,
+        )
+        if args.live_fe and res.get("live_fe") is not None:
+            return 0 if res["live_fe"].get("fe_pass") else 1
+        return 0
     parser.error(f"Unknown command: {args.command}")
     return 2
